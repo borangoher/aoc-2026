@@ -1,3 +1,5 @@
+#include "../shared/ScopedTimer.hpp"
+#include "../shared/constants.hpp"
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -8,10 +10,11 @@ bool compare_pair_greater(std::pair<int, int> p1, std::pair<int, int> p2) {
 }
 
 int main() {
-  std::ifstream file_stream("input.txt");
+  ScopedTimer timer;
 
+  std::ifstream file_stream(Constants::INPUT_FILE_NAME);
   if (!file_stream.is_open()) {
-    std::cerr << "Error: Could not open the file.\n";
+    std::cerr << Constants::FILE_OPEN_ERROR << std::endl;
     return 1;
   }
 

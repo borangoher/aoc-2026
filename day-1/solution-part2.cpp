@@ -1,24 +1,27 @@
+#include "../shared/ScopedTimer.hpp"
+#include "../shared/constants.hpp"
 #include <fstream>
 #include <iostream>
 #include <string>
 #include <vector>
 
-bool compare_pair_greater(std::pair<int, int> p1, std::pair<int, int> p2) {
+bool compare_pair_less(std::pair<int, int> p1, std::pair<int, int> p2) {
   return p1.second < p2.second;
 }
 
 int main() {
-  std::ifstream file_stream("input.txt");
+  ScopedTimer timer;
 
+  std::ifstream file_stream(Constants::INPUT_FILE_NAME);
   if (!file_stream.is_open()) {
-    std::cerr << "Error: Could not open the file.\n";
+    std::cerr << Constants::FILE_OPEN_ERROR << std::endl;
     return 1;
   }
 
   std::unordered_map<int, int> id_count_map;
   std::priority_queue<std::pair<int, int>, std::vector<std::pair<int, int>>,
                       bool (*)(std::pair<int, int>, std::pair<int, int>)>
-      count_pq(compare_pair_greater);
+      count_pq(compare_pair_less);
 
   std::string line;
   while (std::getline(file_stream, line)) {
