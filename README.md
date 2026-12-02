@@ -7,5 +7,5 @@ This repository contains source code for my solutions of Advent of Code 2026 pro
 | Day | Part 1 Time (us) | Part 2 Time (us) |
 | :-- | ---------------: | ---------------: |
 | 1   |             2622 |             2527 |
-| 2   |              512 |                ? |
+| 2   |              512 |              235 |
 | 3   |                ? |                ? |
