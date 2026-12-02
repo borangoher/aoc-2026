@@ -1,0 +1,11 @@
+# AoC 2026 Solutions
+
+This repository contains source code for my solutions of Advent of Code 2026 problems. I use C++ and try to structure the code the same way I would for an actual project. No massive macro file, no code golfing, readable variable names, etc.. I am aiming for asymptotically optimal time performance, but not optimizing for absolute shortest run times (not that I know how to anyway.) Still, I keep track of the run times of my final solutions below for reference.
+
+## Results
+
+| Day | Part 1 Time (us) | Part 2 Time (us) |
+| :-- | ---------------: | ---------------: |
+| 1   |             2622 |             2527 |
+| 2   |                ? |                ? |
+| 3   |                ? |                ? |
