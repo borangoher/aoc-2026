@@ -8,4 +8,4 @@ This repository contains source code for my solutions of Advent of Code 2026 pro
 | :-- | ---------------: | ---------------: |
 | 1   |             2622 |             2527 |
 | 2   |              512 |              235 |
-| 3   |                ? |                ? |
+| 3   |            10048 |            82350 |
