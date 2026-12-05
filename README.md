@@ -9,5 +9,5 @@ This repository contains source code for my solutions of Advent of Code 2026 pro
 | 1   |             2622 |             2527 |
 | 2   |              512 |              235 |
 | 3   |            10048 |            82350 |
-| 4   |                ? |                ? |
+| 4   |             2478 |            34242 |
 | 5   |              422 |           141243 |

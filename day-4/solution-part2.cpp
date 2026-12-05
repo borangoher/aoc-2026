@@ -11,12 +11,39 @@ int main() {
     return 1;
   }
 
+  std::string line_in;
   std::string line;
-  while (std::getline(file_stream, line)) {
-    std::cout << "read: " << line << std::endl;
+  std::unordered_map<int, char> check_resolution;
+  while (std::getline(file_stream, line_in)) {
+    line.append(line_in);
   }
 
-  std::cout << std::endl;
+  int start_pos = 0;
+  while (line[start_pos] == '?') {
+    start_pos++;
+  }
+
+  int len = 1;
+  for (int i = start_pos + len; i < line.size(); i++) {
+    int check_idx = ((i - start_pos) % len) + start_pos;
+    if (line[check_idx] == '?' and line[i] != '?') {
+      if (check_resolution.count(check_idx) > 0) {
+        if (check_resolution[check_idx] != line[i]) {
+          len++;
+          check_resolution.clear();
+          i = start_pos - 1;
+        }
+      } else {
+        check_resolution[check_idx] = line[i];
+      }
+    } else if (line[i] != '?' and line[i] != line[check_idx]) {
+      len++;
+      check_resolution.clear();
+      i = start_pos - 1;
+    }
+  }
+
+  std::cout << len << std::endl;
 
   return 0;
 }

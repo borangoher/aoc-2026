@@ -1,6 +1,7 @@
 #include "../shared/ScopedTimer.hpp"
 #include "../shared/constants.hpp"
 #include <fstream>
+#include <unordered_map>
 
 int main() {
   ScopedTimer timer;
@@ -13,61 +14,36 @@ int main() {
 
   int total = 0;
   std::string line;
-  std::string pattern;
-  std::string next;
+  std::unordered_map<int, char> check_resolution;
   while (std::getline(file_stream, line)) {
-    int len = line.size();
-    int next_index = -1;
-    int pattern_size = 0;
-    pattern.erase();
-    next.erase();
+    int start_pos = 0;
+    while (line[start_pos] == '?') {
+      start_pos++;
+    }
 
-    std::cout << "input: " << line << ", ";
-
-    for (int idx = 0; idx < len; idx++) {
-      char current_char = line[idx];
-      bool skip = current_char == '?' && pattern_size == 0;
-      if (!skip) {
-        next.push_back(current_char);
-        next_index++;
-        char next_char = next[next_index];
-        char pattern_char = pattern[next_index % pattern_size];
-        bool match = next_char == '?' or pattern_char == '?' or
-                     next_char == pattern_char;
-        if (pattern_char == '?' and next_char != '?') {
-          int ni_dec = next_index - pattern_size;
-          while (ni_dec > 0) {
-            match =
-                match and (next[ni_dec] == '?' or next_char == next[ni_dec]);
-            ni_dec -= pattern_size;
+    int len = 1;
+    for (int i = start_pos + len; i < line.size(); i++) {
+      int check_idx = ((i - start_pos) % len) + start_pos;
+      if (line[check_idx] == '?' and line[i] != '?') {
+        if (check_resolution.count(check_idx) > 0) {
+          if (check_resolution[check_idx] != line[i]) {
+            len++;
+            check_resolution.clear();
+            i = start_pos - 1;
           }
+        } else {
+          check_resolution[check_idx] = line[i];
         }
-        if (!match) {
-          char next_end = next[0];
-          char pattern_end = pattern[pattern_size - 1];
-          bool ends_match =
-              next_end == '?' or pattern_end == '?' or next_end == pattern_end;
-          if (ends_match && next_index > 0) {
-            pattern.push_back(next_end);
-            pattern_size++;
-            idx -= next_index;
-            next.erase();
-            next_index = -1;
-          } else {
-            pattern.append(next);
-            pattern_size += next_index + 1;
-            next.erase();
-            next_index = -1;
-          }
-        }
+      } else if (line[i] != '?' and line[i] != line[check_idx]) {
+        len++;
+        check_resolution.clear();
+        i = start_pos - 1;
       }
     }
 
-    std::cout << "pattern: " << pattern << std::endl;
-    total += pattern_size == 0 ? 1 : pattern_size;
+    total += len;
   }
 
-  std::cout << std::endl;
   std::cout << total << std::endl;
 
   return 0;
