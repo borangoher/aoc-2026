@@ -1,3 +1,4 @@
+#include "../shared/PairHash.hpp"
 #include "../shared/ScopedTimer.hpp"
 #include "../shared/constants.hpp"
 #include <fstream>
@@ -43,13 +44,6 @@ int operate_limited(int start, const std::string &operation) {
   int result = operate(start, operation);
   return result > 9999 ? start : result;
 }
-
-struct IntPairHash {
-  std::size_t operator()(const std::pair<int, int> &p) const noexcept {
-    return (static_cast<std::size_t>(static_cast<uint32_t>(p.first)) << 32) |
-           static_cast<std::size_t>(static_cast<uint32_t>(p.second));
-  }
-};
 
 int main() {
   ScopedTimer timer;

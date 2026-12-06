@@ -1,16 +1,8 @@
+#include "../shared/PairHash.hpp"
 #include "../shared/ScopedTimer.hpp"
 #include "../shared/constants.hpp"
 #include <fstream>
 #include <unordered_map>
-
-struct CharPairHash {
-  std::size_t operator()(const std::pair<char, char> &p) const noexcept {
-    // Pack two 8-bit chars into a single 16-bit unsigned integer
-    return (static_cast<std::size_t>(static_cast<unsigned char>(p.first))
-            << 8) |
-           static_cast<std::size_t>(static_cast<unsigned char>(p.second));
-  }
-};
 
 int main() {
   ScopedTimer timer;

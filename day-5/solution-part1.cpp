@@ -1,3 +1,4 @@
+#include "../shared/PairHash.hpp"
 #include "../shared/ScopedTimer.hpp"
 #include "../shared/constants.hpp"
 #include <fstream>
@@ -38,13 +39,6 @@ int operate(int start, const std::string &operation) {
   std::replace(start_str.begin(), start_str.end(), operation[0], operation[3]);
   return std::stoi(start_str);
 }
-
-struct IntPairHash {
-  std::size_t operator()(const std::pair<int, int> &p) const noexcept {
-    return (static_cast<std::size_t>(static_cast<uint32_t>(p.first)) << 32) |
-           static_cast<std::size_t>(static_cast<uint32_t>(p.second));
-  }
-};
 
 int main() {
   ScopedTimer timer;
