@@ -17,3 +17,4 @@ Still, I keep track of the run times of my final solutions below for reference.
 | 4   |             2478 |            34242 |
 | 5   |              422 |           141243 |
 | 6   |             6469 |             5194 |
+| 7   |             2214 |                ? |
