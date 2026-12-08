@@ -1,14 +1,24 @@
 #include "../shared/ScopedTimer.hpp"
 #include "../shared/constants.hpp"
-#include <algorithm>
+#include <cmath>
 #include <fstream>
 #include <string>
-#include <unordered_map>
+
+char char_at_idx(const std::string &seed, long idx) {
+  while (idx > seed.size()) {
+    long step_size = std::ceil(std::sqrt(2 * (idx - seed.size()) + 0.25) - 0.5);
+    long step_triangle = ((step_size * (step_size + 1)) / 2) + seed.size();
+    long step_end_index = step_size + step_triangle;
+    idx = step_end_index - idx;
+  }
+
+  return seed[idx - 1];
+}
 
 int main() {
   ScopedTimer timer;
 
-  std::ifstream file_stream(Constants::TEST_FILE_NAME);
+  std::ifstream file_stream(Constants::INPUT_FILE_NAME);
   if (!file_stream.is_open()) {
     std::cerr << Constants::FILE_OPEN_ERROR << std::endl;
     return 1;
@@ -21,7 +31,7 @@ int main() {
 
   std::getline(file_stream, line);
   delim_idx = line.find(':');
-  int pass_start = std::stoi(line.substr(delim_idx + 2)) - 1;
+  int pass_start = std::stoi(line.substr(delim_idx + 2));
 
   std::getline(file_stream, line);
   delim_idx = line.find(':');
@@ -29,25 +39,13 @@ int main() {
 
   file_stream.close();
 
-  int res_len = seed.size();
-  int ext_len = 1;
-  seed.resize(pass_start * 10, '.');
-  while (res_len < pass_start * 10 + pass_len + pass_len) {
-    std::reverse_copy(seed.begin() + ext_len - 1,
-                      seed.begin() + 2 * ext_len - 1, seed.begin() + res_len);
-    res_len += ext_len;
-    ext_len++;
+  long pass_start_mod = 1e14 + pass_start;
+
+  for (int i = 0; i < pass_len; i++) {
+    std::cout << char_at_idx(seed, pass_start_mod + i);
   }
 
-  std::unordered_map<std::string, int> pass_map;
-  for (int i = -30; i < 400; i++) {
-    pass_map[seed.substr(pass_start + i, pass_len)]++;
-  }
-  for (const auto &pass_pair : pass_map) {
-    if (pass_pair.second > 1) {
-      std::cout << pass_pair.first << ": " << pass_pair.second << std::endl;
-    }
-  }
+  std::cout << std::endl;
 
   return 0;
 }
