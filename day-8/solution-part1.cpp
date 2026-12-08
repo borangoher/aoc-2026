@@ -1,5 +1,6 @@
 #include "../shared/ScopedTimer.hpp"
 #include "../shared/constants.hpp"
+#include <algorithm>
 #include <fstream>
 #include <string>
 
@@ -13,11 +14,31 @@ int main() {
   }
 
   std::string line;
-  while (std::getline(file_stream, line)) {
-    std::cout << line << std::endl;
+  std::getline(file_stream, line);
+  int delim_idx = line.find(':');
+  std::string seed = line.substr(delim_idx + 2);
+
+  std::getline(file_stream, line);
+  delim_idx = line.find(':');
+  int pass_start = std::stoi(line.substr(delim_idx + 2)) - 1;
+
+  std::getline(file_stream, line);
+  delim_idx = line.find(':');
+  int pass_len = std::stoi(line.substr(delim_idx + 2));
+
+  file_stream.close();
+
+  int res_len = seed.size();
+  int ext_len = 1;
+  seed.resize(pass_start * 2, '.');
+  while (res_len < pass_start + pass_len) {
+    std::reverse_copy(seed.begin() + ext_len - 1,
+                      seed.begin() + 2 * ext_len - 1, seed.begin() + res_len);
+    res_len += ext_len;
+    ext_len++;
   }
 
-  std::cout << std::endl;
+  std::cout << seed.substr(pass_start, pass_len) << std::endl;
 
   return 0;
 }
