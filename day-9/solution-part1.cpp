@@ -1,3 +1,4 @@
+#include "../shared/Printer.hpp"
 #include "../shared/ScopedTimer.hpp"
 #include "../shared/constants.hpp"
 #include <fstream>
@@ -146,17 +147,6 @@ void check_counts(
   }
 }
 
-template <typename T> void print_matrix(std::vector<std::vector<T>> &matrix) {
-  std::cout << std::endl;
-  for (const auto &row : matrix) {
-    for (const auto &elem : row) {
-      std::cout << elem << " ";
-    }
-    std::cout << std::endl;
-  }
-  std::cout << std::endl;
-}
-
 void add_neighbors(int r, int c, int size,
                    std::queue<std::pair<int, int>> &neighbors,
                    std::vector<std::vector<bool>> &neighbor_added) {
@@ -194,7 +184,7 @@ int main() {
     input_matrix.push_back(row);
   }
 
-  // print_matrix(input_matrix);
+  // Printer::print_matrix(input_matrix);
 
   int size = input_matrix.size();
   std::vector<std::vector<char>> h_edges(size,
@@ -214,8 +204,8 @@ int main() {
     }
   }
 
-  // print_matrix(h_edges);
-  // print_matrix(v_edges);
+  // Printer::print_matrix(h_edges);
+  // Printer::print_matrix(v_edges);
 
   std::vector<std::vector<std::pair<int, int>>> edge_counts(
       size, std::vector<std::pair<int, int>>(size, {0, 0}));
@@ -254,8 +244,8 @@ int main() {
     }
   }
 
-  // print_matrix(h_edges);
-  // print_matrix(v_edges);
+  // Printer::print_matrix(h_edges);
+  // Printer::print_matrix(v_edges);
 
   std::vector<std::vector<char>> output_matrix(size,
                                                std::vector<char>(size, '.'));
@@ -265,7 +255,7 @@ int main() {
     }
   }
 
-  print_matrix(output_matrix);
+  Printer::print_matrix(output_matrix);
 
   std::unordered_map<char, int> print_time_map = {
       {'#', 0}, {'.', 0}, {'|', 2},  {'-', 3},
