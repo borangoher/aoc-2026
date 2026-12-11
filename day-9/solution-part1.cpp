@@ -140,8 +140,6 @@ void check_counts(
     int r, int c, int size,
     const std::vector<std::vector<std::pair<int, int>>> &edge_counts,
     std::queue<std::pair<int, int>> &eval_queue) {
-  if (r == -1 or r == size or c == -1 or c == size)
-    return;
   if ((edge_counts[r][c].first == 2) != (edge_counts[r][c].second == 2)) {
     eval_queue.push({r, c});
   }
@@ -171,7 +169,7 @@ void add_neighbors(int r, int c, int size,
 int main() {
   ScopedTimer timer;
 
-  std::ifstream file_stream(Constants::TEST_FILE_NAME);
+  std::ifstream file_stream(Constants::INPUT_FILE_NAME);
   if (!file_stream.is_open()) {
     std::cerr << Constants::FILE_OPEN_ERROR << std::endl;
     return 1;
@@ -183,8 +181,6 @@ int main() {
     std::vector<char> row(line.begin(), line.end());
     input_matrix.push_back(row);
   }
-
-  // Printer::print_matrix(input_matrix);
 
   int size = input_matrix.size();
   std::vector<std::vector<char>> h_edges(size,
@@ -203,9 +199,6 @@ int main() {
       parse_input_char(r, c, input_matrix[r][c], h_edges, v_edges);
     }
   }
-
-  // Printer::print_matrix(h_edges);
-  // Printer::print_matrix(v_edges);
 
   std::vector<std::vector<std::pair<int, int>>> edge_counts(
       size, std::vector<std::pair<int, int>>(size, {0, 0}));
@@ -236,6 +229,7 @@ int main() {
 
       add_neighbors(r, c, size, neighbors, neighbor_added);
     }
+    neighbor_added.assign(size, std::vector<bool>(size, false));
 
     while (!neighbors.empty()) {
       auto [r, c] = neighbors.front();
@@ -244,9 +238,6 @@ int main() {
     }
   }
 
-  // Printer::print_matrix(h_edges);
-  // Printer::print_matrix(v_edges);
-
   std::vector<std::vector<char>> output_matrix(size,
                                                std::vector<char>(size, '.'));
   for (int r = 0; r < size; r++) {
@@ -254,7 +245,6 @@ int main() {
       parse_output_char(r, c, output_matrix, h_edges, v_edges);
     }
   }
-
   Printer::print_matrix(output_matrix);
 
   std::unordered_map<char, int> print_time_map = {

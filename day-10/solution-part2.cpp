@@ -1,16 +1,15 @@
 #include "../shared/Printer.hpp"
 #include "../shared/ScopedTimer.hpp"
 #include "../shared/constants.hpp"
-#include <algorithm>
-#include <array>
+#include <climits>
 #include <cstddef>
 #include <fstream>
 #include <functional>
 #include <iostream>
-#include <ranges>
+#include <queue>
 #include <span>
 #include <string>
-#include <unordered_set>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -24,9 +23,23 @@ struct VectorHash {
   }
 };
 
-using SparseNDSet = std::unordered_set<std::vector<size_t>, VectorHash>;
+using SparseNDMap = std::unordered_map<std::vector<size_t>, int, VectorHash>;
 
-std::vector<size_t> flatten(const std::vector<std::pair<int, int>> &pairs) {
+using IndexCollection = std::vector<std::pair<int, int>>;
+using ScoredIndexCollection = std::pair<int, IndexCollection>;
+
+struct {
+  bool operator()(const ScoredIndexCollection &l,
+                  const ScoredIndexCollection &r) const {
+    return l.first > r.first;
+  }
+} scoreGreater;
+
+using IndexHeap = std::priority_queue<ScoredIndexCollection,
+                                      std::vector<ScoredIndexCollection>,
+                                      decltype(scoreGreater)>;
+
+std::vector<size_t> flatten(const IndexCollection &pairs) {
   std::vector<size_t> result;
   result.reserve(pairs.size() * 2);
 
@@ -38,15 +51,15 @@ std::vector<size_t> flatten(const std::vector<std::pair<int, int>> &pairs) {
   return result;
 }
 
-std::vector<std::pair<int, int>>
-get_start_indices(const std::vector<std::vector<char>> &region) {
+IndexCollection get_indices(const std::vector<std::vector<char>> &region,
+                            char target) {
   int r_size = region.size();
   int c_size = region[0].size();
-  std::vector<std::pair<int, int>> result;
+  IndexCollection result;
 
   for (int r = 0; r < r_size; r++) {
     for (int c = 0; c < c_size; c++) {
-      if (region[r][c] == '@') {
+      if (region[r][c] == target) {
         result.push_back({r, c});
       }
     }
@@ -55,18 +68,35 @@ get_start_indices(const std::vector<std::vector<char>> &region) {
   return result;
 }
 
-void check_direction(const std::vector<std::pair<int, int>> &indices,
-                     std::pair<int, int> direction, int bound_size,
-                     SparseNDSet &visited,
-                     std::queue<std::vector<std::pair<int, int>>> &search_queue,
+int get_norm1_dist(const IndexCollection &indices,
+                   const IndexCollection &goals) {
+  int max_dist = 0;
+
+  for (int i = 0; i < indices.size(); i++) {
+    auto [r, c] = indices[i];
+    auto [gr, gc] = goals[i];
+
+    int dr = std::abs(r - gr);
+    int dc = std::abs(c - gc);
+
+    max_dist = std::max(max_dist, dr + dc);
+  }
+
+  return max_dist;
+}
+
+void check_direction(const IndexCollection &indices,
+                     const IndexCollection &end_indices,
+                     std::pair<int, int> direction, SparseNDMap &score_map,
+                     IndexHeap &score_heap,
                      const std::vector<std::vector<char>> &region) {
-  std::vector<std::pair<int, int>> new_indices;
+  IndexCollection new_indices;
 
   for (int i = 0; i < indices.size(); i++) {
     const auto [r, c] = indices[i];
     int mr = r + direction.first;
     int mc = c + direction.second;
-    bool can_move = r != bound_size and region[mr][mc] != '#';
+    bool can_move = region[mr][mc] != '#';
     if (can_move) {
       new_indices.push_back({mr, mc});
     } else {
@@ -74,64 +104,60 @@ void check_direction(const std::vector<std::pair<int, int>> &indices,
     }
   }
 
+  int new_score = score_map[flatten(indices)] + 1;
   std::vector<size_t> flat = flatten(new_indices);
-  if (!visited.contains(flat)) {
-    search_queue.push(new_indices);
-    visited.insert(flat);
+  int map_val = score_map.contains(flat) ? score_map[flat] : INT_MAX;
+  if (new_score < map_val) {
+    score_map[flat] = new_score;
+    score_heap.push(
+        {new_score + get_norm1_dist(new_indices, end_indices), new_indices});
   }
 }
 
-void add_neighbors(const std::vector<std::pair<int, int>> &indices, int r_size,
-                   int c_size, SparseNDSet &visited,
-                   std::queue<std::vector<std::pair<int, int>>> &search_queue,
+void add_neighbors(const IndexCollection &indices,
+                   const IndexCollection &end_indices, SparseNDMap &score_map,
+                   IndexHeap &score_heap,
                    const std::vector<std::vector<char>> &region) {
 
-  check_direction(indices, {-1, 0}, 0, visited, search_queue, region);
-  check_direction(indices, {+1, 0}, r_size - 1, visited, search_queue, region);
-  check_direction(indices, {0, -1}, 0, visited, search_queue, region);
-  check_direction(indices, {0, +1}, c_size + 1, visited, search_queue, region);
+  check_direction(indices, end_indices, {-1, 0}, score_map, score_heap, region);
+  check_direction(indices, end_indices, {+1, 0}, score_map, score_heap, region);
+  check_direction(indices, end_indices, {0, -1}, score_map, score_heap, region);
+  check_direction(indices, end_indices, {0, +1}, score_map, score_heap, region);
 }
 
-int bfs_multi(const std::vector<std::vector<char>> &region) {
-  int r_size = region.size();
-  int c_size = region[0].size();
+int a_star_multi(const std::vector<std::vector<char>> &region) {
+  IndexCollection start_indices = get_indices(region, '@');
+  IndexCollection end_indices = get_indices(region, 'S');
 
-  std::queue<std::vector<std::pair<int, int>>> search_queue;
-  std::vector<std::pair<int, int>> start_indices = get_start_indices(region);
-  search_queue.push(start_indices);
+  SparseNDMap score_map;
+  IndexHeap score_heap;
 
-  SparseNDSet visited;
+  score_heap.push({get_norm1_dist(start_indices, end_indices), start_indices});
   std::vector<size_t> flat = flatten(start_indices);
-  visited.insert(flat);
+  score_map.insert({flat, 0});
 
-  int step = 0;
-  while (!search_queue.empty()) {
-    int step_size = search_queue.size();
-
-    for (int i = 0; i < step_size; i++) {
-      auto indices = search_queue.front();
-      // std::cout << std::endl;
-      // for (const auto &[r, c] : indices) {
-      //   std::cout << "(" << r << ", " << c << "), ";
-      // }
-      // std::cout << std::endl;
-
-      bool all_sheltered = true;
-      for (const auto &[r, c] : indices) {
-        all_sheltered = all_sheltered and (region[r][c] == 'S');
-      }
-      if (all_sheltered) {
-        return step;
-      }
-
-      search_queue.pop();
-      add_neighbors(indices, r_size, c_size, visited, search_queue, region);
+  while (!score_heap.empty()) {
+    auto [score, indices] = score_heap.top();
+    score_heap.pop();
+    if (score >
+        score_map[flatten(indices)] + get_norm1_dist(indices, end_indices)) {
+      continue;
     }
 
-    step++;
+    bool all_sheltered = true;
+    for (int i = 0; i < indices.size(); i++) {
+      all_sheltered = all_sheltered and
+                      (indices[i].first == end_indices[i].first) and
+                      (indices[i].second == end_indices[i].second);
+    }
+    if (all_sheltered) {
+      return score_map[flatten(end_indices)];
+    }
+
+    add_neighbors(indices, end_indices, score_map, score_heap, region);
   }
 
-  return step;
+  return -1;
 }
 
 int main() {
@@ -160,7 +186,7 @@ int main() {
   long result = 1;
   for (const auto &mat : input_matrices) {
     Printer::print_matrix(mat);
-    int steps = bfs_multi(mat);
+    int steps = a_star_multi(mat);
     std::cout << "Steps: " << steps << "." << std::endl;
     result *= steps;
   }

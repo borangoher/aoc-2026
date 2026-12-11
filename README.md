@@ -20,6 +20,6 @@ Still, I keep track of the run times of my final solutions below for reference.
 | 7   |             2214 |          2842592 |
 | 8   |               82 |               61 |
 | 9   |                ? |                ? |
-| 10  |             1026 |                ? |
+| 10  |             1026 |   78003418 (lol) |
 | 11  |                ? |                ? |
 | 12  |                ? |                ? |
