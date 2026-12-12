@@ -269,19 +269,28 @@ void djikstra_recursive(const Position &start_current,
     }
 
     if (end_positions.contains(pos_current)) {
-      int travel_cost = score_map[pos_current][pos_lower];
-      StartEndMap &recursive_map = room_costs[{key_char, current_depth}];
-      long map_score =
-          recursive_map.contains(start_current)
-              ? recursive_map.at(start_current).contains(pos_current)
-                    ? recursive_map.at(start_current).at(pos_current)
-                    : LONG_MAX
-              : LONG_MAX;
-      if (travel_cost < map_score) {
-        recursive_map[start_current][pos_current] = travel_cost;
-        recursive_map[pos_current][start_current] = travel_cost;
+      for (const auto &[end_lower, cost_lower] :
+           room_costs.at({input_key, current_depth - 1}).at(pos_lower)) {
+        auto [r, c] = pos_current;
+        auto [lr, lc] = end_lower;
+        if (((lr == 0) and (r == 0)) or
+            ((lr == size - 1) and (r == size - 1)) or
+            ((lc == 0) and (c == 0)) or
+            ((lc == size - 1) and (c == size - 1))) {
+          long travel_cost = score_map[pos_current][pos_lower] + cost_lower;
+          StartEndMap &recursive_map = room_costs[{key_char, current_depth}];
+          long map_score =
+              recursive_map.contains(start_current)
+                  ? recursive_map.at(start_current).contains(pos_current)
+                        ? recursive_map.at(start_current).at(pos_current)
+                        : LONG_MAX
+                  : LONG_MAX;
+          if (travel_cost < map_score) {
+            recursive_map[start_current][pos_current] = travel_cost;
+            recursive_map[pos_current][start_current] = travel_cost;
+          }
+        }
       }
-      continue;
     }
 
     for (const auto &[end_lower, cost_lower] :
@@ -291,7 +300,7 @@ void djikstra_recursive(const Position &start_current,
       if ((lr == 0) and (r != 0)) {
         Position new_current = {r - 1, c};
         Position end_mirror = {size - 1, lc};
-        long new_score = score + cost_lower + 2;
+        long new_score = score + cost_lower + 1;
         long map_score = score_map.contains(new_current)
                              ? score_map.at(new_current).contains(end_mirror)
                                    ? score_map.at(new_current).at(end_mirror)
@@ -305,7 +314,7 @@ void djikstra_recursive(const Position &start_current,
       if ((lr == size - 1) and (r != size - 1)) {
         Position new_current = {r + 1, c};
         Position end_mirror = {0, lc};
-        long new_score = score + cost_lower + 2;
+        long new_score = score + cost_lower + 1;
         long map_score = score_map.contains(new_current)
                              ? score_map.at(new_current).contains(end_mirror)
                                    ? score_map.at(new_current).at(end_mirror)
@@ -319,7 +328,7 @@ void djikstra_recursive(const Position &start_current,
       if ((lc == 0) and (c != 0)) {
         Position new_current = {r, c - 1};
         Position end_mirror = {lr, size - 1};
-        long new_score = score + cost_lower + 2;
+        long new_score = score + cost_lower + 1;
         long map_score = score_map.contains(new_current)
                              ? score_map.at(new_current).contains(end_mirror)
                                    ? score_map.at(new_current).at(end_mirror)
@@ -333,7 +342,7 @@ void djikstra_recursive(const Position &start_current,
       if ((lc == size - 1) and (c != size - 1)) {
         Position new_current = {r, c + 1};
         Position end_mirror = {lr, 0};
-        long new_score = score + cost_lower + 2;
+        long new_score = score + cost_lower + 1;
         long map_score = score_map.contains(new_current)
                              ? score_map.at(new_current).contains(end_mirror)
                                    ? score_map.at(new_current).at(end_mirror)
@@ -461,7 +470,7 @@ int main() {
 
   char target = 'T';
 
-  std::ifstream file_stream(Constants::TEST_FILE_NAME);
+  std::ifstream file_stream(Constants::INPUT_FILE_NAME);
   if (!file_stream.is_open()) {
     std::cerr << Constants::FILE_OPEN_ERROR << std::endl;
     return 1;
@@ -481,29 +490,26 @@ int main() {
   set_position_vectors(room_size, mundane_edge_positions, edge_positions,
                        directions);
 
-  int max_recursion_depth = 8;
+  int max_recursion_depth = 9;
   int recursion_depth = 1;
   RoomCostMap room_costs;
 
   for (const auto &[key_char, room] : mundane_rooms) {
-    std::cout << "Parsing: " << "Depth: 0" << " Key: " << key_char << std::endl;
     room_costs.insert({{key_char, 0},
                        parse_mundane_room(room, room_size,
                                           mundane_edge_positions, directions)});
   }
   while (recursion_depth <= max_recursion_depth) {
     for (const auto &[key_char, room] : recursive_rooms) {
-      std::cout << "Parsing: " << "Depth: " << recursion_depth
-                << " Key: " << key_char << std::endl;
       parse_recursive_room(key_char, room, edge_positions, room_costs,
                            recursion_depth, room_size);
     }
     recursion_depth++;
   }
 
-  print_room_cost_map(room_costs, keys, max_recursion_depth);
+  // print_room_cost_map(room_costs, keys, max_recursion_depth);
 
-  // print_result(room_size, target, max_recursion_depth, room_costs);
+  print_result(room_size, target, max_recursion_depth, room_costs);
 
   return 0;
 }

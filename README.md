@@ -22,4 +22,4 @@ Still, I keep track of the run times of my final solutions below for reference.
 | 9   |            19868 |                ? |
 | 10  |             1026 |   78003418 (lol) |
 | 11  |              803 |                ? |
-| 12  |                ? |                ? |
+| 12  |           657612 |              N/A |
