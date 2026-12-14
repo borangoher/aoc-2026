@@ -208,146 +208,96 @@ void solve_part1(int size, std::vector<std::vector<char>> &h_edges,
   }
 }
 
-bool check_assign_vertical(
-    int r, int c, int i, std::vector<std::vector<char>> &v_edges,
-    const std::vector<std::vector<char>> &h_edges,
-    std::vector<std::vector<std::vector<bool>>> &v_check_map) {
-  if (v_check_map[r][c][i]) {
-    return false;
+std::pair<int, int> find(const std::pair<int, int> &input_pair,
+                         std::vector<std::vector<std::pair<int, int>>> &parent,
+                         const std::vector<std::vector<int>> &rank) {
+  auto [r, c] = input_pair;
+  if ((parent[r][c].first != r) or (parent[r][c].second != c)) {
+    parent[r][c] = find(parent[r][c], parent, rank);
   }
-  v_check_map[r][c][i] = true;
-  std::vector<std::pair<int, int>> unresolved_edges;
-  std::vector<std::pair<int, int>> blocked_edges;
-  for (int j = 0; j < i; j++) {
-    if (v_edges[r + j][c] == 'U') {
-      unresolved_edges.push_back({r + j, c});
-    }
-    if (v_edges[r + j][c] == 'B') {
-      blocked_edges.push_back({r + j, c});
-    }
-    if (v_edges[r + j][c + 1] == 'U') {
-      unresolved_edges.push_back({r + j, c + 1});
-    }
-    if (v_edges[r + j][c + 1] == 'B') {
-      blocked_edges.push_back({r + j, c + 1});
-    }
-  }
-  if ((unresolved_edges.size() == 1) and (blocked_edges.size() == 1)) {
-    auto [mr, mc] = blocked_edges[0];
-    int direction = mc == c ? -1 : 1;
-    int hr = mr - 1;
-    int hc = mc == c ? mc : mc + 1;
-    int vc = mc + direction;
-    while ((vc != v_edges[0].size()) and (vc != -1)) {
-      if ((h_edges[hr][hc] == h_edges[hr + 1][hc]) and
-          (h_edges[hr][hc] == 'C')) {
-        if (v_edges[mr][vc] == 'C') {
-          blocked_edges.clear();
-          break;
-        }
-        if (v_edges[mr][vc] == 'U') {
-          break;
-        }
-      } else {
-        break;
-      }
-      hc += direction;
-      vc += direction;
-    }
-  }
-  if ((unresolved_edges.size() == 1) and (blocked_edges.size() == 0)) {
-    auto [mr, mc] = unresolved_edges[0];
-    v_edges[mr][mc] = 'B';
-    return true;
-  }
-  return false;
+  return parent[r][c];
 }
 
-bool check_assign_horizontal(
-    int r, int c, int i, std::vector<std::vector<char>> &h_edges,
-    const std::vector<std::vector<char>> &v_edges,
-    std::vector<std::vector<std::vector<bool>>> &h_check_map) {
-  if (h_check_map[r][c][i]) {
+bool unify(const std::pair<int, int> input_pair_1,
+           const std::pair<int, int> input_pair_2, bool no_op,
+           std::vector<std::vector<std::pair<int, int>>> &parent,
+           std::vector<std::vector<int>> &rank) {
+  auto [r1, c1] = find(input_pair_1, parent, rank);
+  auto [r2, c2] = find(input_pair_2, parent, rank);
+
+  if ((r1 == r2) and (c1 == c2)) {
     return false;
-  }
-  h_check_map[r][c][i] = true;
-  std::vector<std::pair<int, int>> unresolved_edges;
-  std::vector<std::pair<int, int>> blocked_edges;
-  for (int j = 0; j < i; j++) {
-    if (h_edges[r][c + j] == 'U') {
-      unresolved_edges.push_back({r, c + j});
-    }
-    if (h_edges[r][c + j] == 'B') {
-      blocked_edges.push_back({r, c + j});
-    }
-    if (h_edges[r + 1][c + j] == 'U') {
-      unresolved_edges.push_back({r + 1, c + j});
-    }
-    if (h_edges[r + 1][c + j] == 'B') {
-      blocked_edges.push_back({r + 1, c + j});
-    }
-  }
-  if ((unresolved_edges.size() == 1) and (blocked_edges.size() == 1)) {
-    auto [mr, mc] = blocked_edges[0];
-    int direction = mr == r ? -1 : 1;
-    int vr = mr == r ? mr : mr + 1;
-    int vc = mc - 1;
-    int hr = mr + direction;
-    while ((hr != h_edges.size()) and (hr != -1)) {
-      if ((v_edges[vr][vc] == v_edges[vr][vc + 1]) and
-          (v_edges[vr][vc] == 'C')) {
-        if (h_edges[hr][mc] == 'C') {
-          blocked_edges.clear();
-          break;
-        }
-        if (h_edges[hr][mc] == 'U') {
-          break;
-        }
+  } else {
+    if (!no_op) {
+      if (rank[r1][c1] < rank[r2][c2]) {
+        parent[r1][c1] = {r2, c2};
+      } else if (rank[r1][c1] > rank[r2][c2]) {
+        parent[r2][c2] = {r1, c1};
       } else {
-        break;
+        parent[r2][c2] = {r1, c1};
+        rank[r1][c1]++;
       }
-      vr += direction;
-      hr += direction;
     }
-  }
-  if ((unresolved_edges.size() == 1) and (blocked_edges.size() == 0)) {
-    auto [mr, mc] = unresolved_edges[0];
-    h_edges[mr][mc] = 'B';
     return true;
   }
-  return false;
 }
 
 void solve_part2(int size, std::vector<std::vector<char>> &h_edges,
                  std::vector<std::vector<char>> &v_edges) {
-  std::vector<std::vector<std::vector<bool>>> h_check_map(
-      size,
-      std::vector<std::vector<bool>>(size + 1, std::vector<bool>(size, false)));
-  std::vector<std::vector<std::vector<bool>>> v_check_map(
-      size + 1,
-      std::vector<std::vector<bool>>(size, std::vector<bool>(size, false)));
+  std::vector<std::vector<std::pair<int, int>>> parent(
+      size, std::vector<std::pair<int, int>>(size, {1, 1}));
+  std::vector<std::vector<int>> rank(size, std::vector<int>(size, 0));
 
-  for (int i = 1; i < size; i++) {
+  for (int r = 0; r < size; r++) {
     for (int c = 0; c < size; c++) {
-      for (int r = 0; r + i < size; r++) {
-        int hc = c + 1;
-        int vr = r + 1;
-        if ((h_edges[r][hc] == h_edges[r + i][hc]) and
-            (h_edges[r][hc] == 'C')) {
-          if (check_assign_vertical(vr, c, i, v_edges, h_edges, v_check_map)) {
+      parent[r][c] = {r, c};
+    }
+  }
+  for (int r = 0; r < size; r++) {
+    for (int c = 0; c < size; c++) {
+      int vr = r + 1;
+      int hc = c + 1;
+
+      char vert = v_edges[vr][c];
+      char hori = h_edges[r][hc];
+
+      if (vert == 'C') {
+        unify({r, c}, {vr, c}, false, parent, rank);
+      }
+      if (hori == 'C') {
+        unify({r, c}, {r, hc}, false, parent, rank);
+      }
+    }
+  }
+
+  for (int r = 0; r < size; r++) {
+    for (int c = 0; c < size; c++) {
+      int vr = r + 1;
+      int hc = c + 1;
+
+      char up = v_edges[r][c];
+      char down = v_edges[vr][c];
+      char left = h_edges[r][c];
+      char right = h_edges[r][hc];
+      std::vector<char> directions = {up, down, left, right};
+      int connected_count = 0;
+
+      for (char dir : directions) {
+        if (dir == 'C') {
+          connected_count++;
+        }
+      }
+
+      if (connected_count != 2) {
+        if (down == 'U') {
+          if (!unify({r, c}, {vr, c}, true, parent, rank)) {
+            v_edges[vr][c] = 'B';
             return;
           }
         }
-      }
-    }
-    for (int r = 0; r < size; r++) {
-      for (int c = 0; c + i < size; c++) {
-        int hc = c + 1;
-        int vr = r + 1;
-        if ((v_edges[vr][c] == v_edges[vr][c + i]) and
-            (v_edges[vr][c] == 'C')) {
-          if (check_assign_horizontal(r, hc, i, h_edges, v_edges,
-                                      h_check_map)) {
+        if (right == 'U') {
+          if (!unify({r, c}, {r, hc}, true, parent, rank)) {
+            h_edges[r][hc] = 'B';
             return;
           }
         }
@@ -422,7 +372,7 @@ int main() {
       parse_output_char(r, c, output_matrix, h_edges, v_edges);
     }
   }
-  Printer::print_matrix(output_matrix);
+  // Printer::print_matrix(output_matrix);
 
   std::unordered_map<char, int> print_time_map = {
       {'#', 0}, {'.', 0}, {'|', 2},  {'-', 3},
