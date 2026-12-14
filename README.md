@@ -21,5 +21,5 @@ Still, I keep track of the run times of my final solutions below for reference.
 | 8   |               82 |               61 |
 | 9   |            19868 |          3912368 |
 | 10  |             1026 |   78003418 (lol) |
-| 11  |              803 |                ? |
+| 11  |              803 |           102776 |
 | 12  |           657612 |              N/A |
