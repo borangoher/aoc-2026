@@ -1,9 +1,12 @@
 #include "../shared/Constants.hpp"
 #include "../shared/ScopedTimer.hpp"
 #include <fstream>
+#include <iostream>
+#include <queue>
 #include <sstream>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 int main() {
@@ -11,56 +14,45 @@ int main() {
 
   std::ifstream file_stream(Constants::input_file_name);
   if (!file_stream.is_open()) {
-    std::cerr << Constants::file_open_error << std::endl;
+    std::cerr << Constants::file_open_error << '\n';
     return 1;
   }
 
-  std::string line;
-  std::string token;
-  std::vector<int> link_nodes;
   std::unordered_map<int, std::vector<int>> neighbors;
-  std::unordered_map<int, int> count_map;
+  std::string line;
   while (std::getline(file_stream, line)) {
-    link_nodes.clear();
-    int dash_idx = line.find('-');
-    int first_node = std::stoi(line.substr(0, dash_idx));
-    std::stringstream ss(line.substr(dash_idx + 1));
+    std::istringstream line_stream(line);
+    int node = 0;
+    line_stream >> node;
 
-    while (std::getline(ss, token, ',')) {
-      link_nodes.push_back(std::stoi(token));
-    }
-
-    for (const auto &node : link_nodes) {
-      neighbors[node].push_back(first_node);
-      neighbors[first_node].push_back(node);
-      count_map[first_node]++;
-      count_map[node]++;
+    char separator = '\0';
+    int neighbor = 0;
+    while (line_stream >> separator >> neighbor) {
+      neighbors[node].push_back(neighbor);
+      neighbors[neighbor].push_back(node);
     }
   }
 
-  std::queue<int> corners;
-  std::unordered_map<int, bool> visited;
-  for (const auto &count : count_map) {
-    if (count.second == 2) {
-      corners.push(count.first);
-      visited[count.first] = true;
+  std::queue<int> node_queue;
+  std::unordered_set<int> visited;
+  for (const auto &[node, links] : neighbors) {
+    if (links.size() == 2) {
+      node_queue.push(node);
+      visited.insert(node);
     }
   }
 
   int current = -1;
-  while (!corners.empty()) {
-    current = corners.front();
-    corners.pop();
+  while (!node_queue.empty()) {
+    current = node_queue.front();
+    node_queue.pop();
 
-    for (const auto &neighbor : neighbors[current]) {
-      if (!visited[neighbor]) {
-        visited[neighbor] = true;
-        corners.push(neighbor);
+    for (const int neighbor : neighbors.at(current)) {
+      if (visited.insert(neighbor).second) {
+        node_queue.push(neighbor);
       }
     }
   }
 
-  std::cout << current << std::endl;
-
-  return 0;
+  std::cout << current << '\n';
 }
