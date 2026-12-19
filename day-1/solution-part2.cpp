@@ -1,51 +1,53 @@
 #include "../shared/Constants.hpp"
 #include "../shared/ScopedTimer.hpp"
+#include <cstddef>
 #include <fstream>
 #include <iostream>
-#include <string>
+#include <queue>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
-bool compare_pair_less(std::pair<int, int> p1, std::pair<int, int> p2) {
-  return p1.second < p2.second;
-}
+using IdCount = std::pair<int, int>;
+
+struct CompareCountLess {
+  bool operator()(const IdCount &lhs, const IdCount &rhs) const noexcept {
+    return lhs.second < rhs.second;
+  }
+};
 
 int main() {
   ScopedTimer timer;
 
   std::ifstream file_stream(Constants::input_file_name);
   if (!file_stream.is_open()) {
-    std::cerr << Constants::file_open_error << std::endl;
+    std::cerr << Constants::file_open_error << '\n';
     return 1;
   }
 
+  constexpr std::size_t bottom_count = 3;
+
   std::unordered_map<int, int> id_count_map;
-  std::priority_queue<std::pair<int, int>, std::vector<std::pair<int, int>>,
-                      bool (*)(std::pair<int, int>, std::pair<int, int>)>
-      count_pq(compare_pair_less);
+  std::priority_queue<IdCount, std::vector<IdCount>, CompareCountLess> count_pq;
 
-  std::string line;
-  while (std::getline(file_stream, line)) {
-    int current_id = std::stoi(line);
-
-    id_count_map[current_id]++;
+  int input_id = 0;
+  while (file_stream >> input_id) {
+    id_count_map[input_id]++;
   }
 
   for (const auto &map_pair : id_count_map) {
     count_pq.push(map_pair);
-    if (count_pq.size() > 3) {
+    if (count_pq.size() > bottom_count) {
       count_pq.pop();
     }
   }
 
-  int result = 1;
-  for (int i = 0; i < 3; i++) {
-    std::pair<int, int> top_item = count_pq.top();
-    // std::cout << top_item.first << ", " << top_item.second << std::endl;
+  long result = 1;
+  for (std::size_t i = 0; i < bottom_count; i++) {
+    IdCount top_item = count_pq.top();
     result *= top_item.first;
     count_pq.pop();
   }
 
-  std::cout << result << std::endl;
-
-  return 0;
+  std::cout << result << '\n';
 }

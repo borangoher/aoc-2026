@@ -13,7 +13,7 @@ All figures are in microseconds and benchmarked at -O2.
 
 | Day | Part 1 Time |    Part 2 Time |
 | :-- | ----------: | -------------: |
-| 1   |        2622 |           2527 |
+| 1   |         309 |            285 |
 | 2   |         512 |            235 |
 | 3   |       10048 |          82350 |
 | 4   |        2478 |          34242 |
