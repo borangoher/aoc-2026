@@ -1,11 +1,17 @@
 #include "../shared/Constants.hpp"
-#include "../shared/PairHash.hpp"
 #include "../shared/ScopedTimer.hpp"
+#include <algorithm>
+#include <array>
+#include <cstddef>
 #include <fstream>
-#include <numeric>
-#include <unordered_set>
+#include <iostream>
+#include <queue>
+#include <string>
+#include <vector>
 
-int intToOctalInt(int n) {
+constexpr int max_value = 9999;
+
+int to_octal(int n) {
   int octal = 0;
   int place = 1;
 
@@ -27,7 +33,7 @@ int operate(int start, const std::string &operation) {
     return start / std::stoi(operation.substr(1));
   }
   if (operation[0] == 'o') {
-    return intToOctalInt(start);
+    return to_octal(start);
   }
   if (operation[0] == 'b') {
     return start / 10;
@@ -41,8 +47,8 @@ int operate(int start, const std::string &operation) {
 }
 
 int operate_limited(int start, const std::string &operation) {
-  int result = operate(start, operation);
-  return result > 9999 ? start : result;
+  const int result = operate(start, operation);
+  return result > max_value ? start : result;
 }
 
 int main() {
@@ -50,54 +56,36 @@ int main() {
 
   std::ifstream file_stream(Constants::input_file_name);
   if (!file_stream.is_open()) {
-    std::cerr << Constants::file_open_error << std::endl;
+    std::cerr << Constants::file_open_error << '\n';
     return 1;
   }
 
-  std::string line;
-  std::getline(file_stream, line);
-  file_stream.close();
-
   std::vector<std::string> operations;
-  int idx_start = -1;
-  for (int i = 0; i < line.size(); i++) {
-    if (line[i] == '[') {
-      idx_start = i;
-    } else if (line[i] == ']') {
-      operations.push_back(line.substr(idx_start + 1, i - idx_start - 1));
-    }
+  std::string button;
+  while (file_stream >> button) {
+    operations.push_back(button.substr(1, button.size() - 2));
   }
 
-  std::unordered_map<std::pair<int, int>, int, IntPairHash> result_map;
-  std::unordered_set<int> start_points = {0};
-  int sp_size = 1;
-  std::unordered_set<int> collection;
+  std::array<bool, max_value + 1> points_reached{};
+  points_reached[0] = true;
+  int total = 0;
 
-  while (true) {
-    for (const auto &start : start_points) {
-      for (int j = 0; j < operations.size(); j++) {
-        if (result_map.count({start, j})) {
-          collection.insert(result_map.at({start, j}));
-        } else {
-          int result = operate_limited(start, operations[j]);
-          result_map[{start, j}] = result;
-          collection.insert(result);
-        }
+  std::queue<int> start_points;
+  start_points.push(0);
+  while (!start_points.empty()) {
+    const int start = start_points.front();
+    start_points.pop();
+
+    for (const auto &op : operations) {
+      const int result = operate_limited(start, op);
+      bool &is_reached = points_reached[static_cast<std::size_t>(result)];
+      if (!is_reached) {
+        is_reached = true;
+        total += result;
+        start_points.push(result);
       }
     }
-    std::copy(collection.begin(), collection.end(),
-              std::inserter(start_points, start_points.end()));
-    collection.clear();
-
-    if (sp_size == start_points.size()) {
-      break;
-    } else {
-      sp_size = start_points.size();
-    }
   }
 
-  int total = std::accumulate(start_points.begin(), start_points.end(), 0);
-  std::cout << total << std::endl;
-
-  return 0;
+  std::cout << total << '\n';
 }
