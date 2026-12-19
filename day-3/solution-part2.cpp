@@ -1,54 +1,63 @@
 #include "../shared/Constants.hpp"
 #include "../shared/PairHash.hpp"
 #include "../shared/ScopedTimer.hpp"
+#include <cstddef>
 #include <fstream>
-#include <unordered_map>
+#include <iostream>
+#include <string>
+#include <unordered_set>
+#include <utility>
 #include <vector>
+
+using Position = std::pair<std::size_t, std::size_t>;
 
 int main() {
   ScopedTimer timer;
 
   std::ifstream file_stream(Constants::input_file_name);
   if (!file_stream.is_open()) {
-    std::cerr << Constants::file_open_error << std::endl;
+    std::cerr << Constants::file_open_error << '\n';
     return 1;
   }
 
-  std::vector<std::pair<int, int>> point_array;
-  std::unordered_map<std::pair<int, int>, bool, IntPairHash> point_map;
+  std::vector<Position> corner_vector;
+  std::unordered_set<Position, SizePairHash> corner_set;
 
-  int row = 0;
+  std::size_t num_rows = 0;
   std::string line;
   while (std::getline(file_stream, line)) {
-    int len = line.size();
-    for (int col = 0; col < len; col++) {
+    for (std::size_t col = 0; col < line.size(); col++) {
       if (line[col] == '#') {
-        point_array.push_back({row, col});
-        point_map[{row, col}] = true;
+        const Position point = {num_rows, col};
+        corner_vector.push_back(point);
+        corner_set.insert(point);
       }
     }
-    row++;
+    num_rows++;
   }
 
   int count = 0;
-  int len = point_array.size();
-  for (int i = 0; i < len; i++) {
-    for (int j = i; j < len; j++) {
-      int diff_x = point_array[j].second - point_array[i].second;
-      int diff_y = point_array[j].first - point_array[i].first;
-      if (diff_x > 0) {
-        std::pair<int, int> target1 = {point_array[i].first + diff_x,
-                                       point_array[i].second - diff_y};
-        std::pair<int, int> target2 = {point_array[j].first + diff_x,
-                                       point_array[j].second - diff_y};
-        if (point_map[target1] && point_map[target2]) {
-          count++;
-        }
+  for (std::size_t i = 0; i < corner_vector.size(); i++) {
+    const auto [row1, col1] = corner_vector[i];
+    for (std::size_t j = i + 1; j < corner_vector.size(); j++) {
+      const auto [row2, col2] = corner_vector[j];
+      const std::size_t d_row = row2 - row1;
+      if (d_row > col1) {
+        break;
+      }
+      if (col2 <= col1) {
+        continue;
+      }
+      const std::size_t d_col = col2 - col1;
+      if (row2 + d_col >= num_rows) {
+        continue;
+      }
+      if (corner_set.contains({row1 + d_col, col1 - d_row}) &&
+          corner_set.contains({row2 + d_col, col2 - d_row})) {
+        count++;
       }
     }
   }
 
-  std::cout << count << std::endl;
-
-  return 0;
+  std::cout << count << '\n';
 }

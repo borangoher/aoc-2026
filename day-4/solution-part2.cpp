@@ -1,49 +1,45 @@
 #include "../shared/Constants.hpp"
 #include "../shared/ScopedTimer.hpp"
+#include <cstddef>
 #include <fstream>
+#include <iostream>
+#include <string>
+
+bool fits_pattern(const std::string &line, std::size_t len) {
+  for (std::size_t start = 0; start < len; start++) {
+    char color = '?';
+    for (std::size_t i = start; i < line.size(); i += len) {
+      if (line[i] == '?' || line[i] == color) {
+        continue;
+      }
+      if (color != '?') {
+        return false;
+      }
+      color = line[i];
+    }
+  }
+  return true;
+}
 
 int main() {
   ScopedTimer timer;
 
   std::ifstream file_stream(Constants::input_file_name);
   if (!file_stream.is_open()) {
-    std::cerr << Constants::file_open_error << std::endl;
+    std::cerr << Constants::file_open_error << '\n';
     return 1;
   }
 
   std::string line_in;
   std::string line;
-  std::unordered_map<int, char> check_resolution;
   while (std::getline(file_stream, line_in)) {
     line.append(line_in);
   }
 
-  int start_pos = 0;
-  while (line[start_pos] == '?') {
-    start_pos++;
+  std::size_t len = 1;
+  while (!fits_pattern(line, len)) {
+    len++;
   }
 
-  int len = 1;
-  for (int i = start_pos + len; i < line.size(); i++) {
-    int check_idx = ((i - start_pos) % len) + start_pos;
-    if (line[check_idx] == '?' and line[i] != '?') {
-      if (check_resolution.count(check_idx) > 0) {
-        if (check_resolution[check_idx] != line[i]) {
-          len++;
-          check_resolution.clear();
-          i = start_pos - 1;
-        }
-      } else {
-        check_resolution[check_idx] = line[i];
-      }
-    } else if (line[i] != '?' and line[i] != line[check_idx]) {
-      len++;
-      check_resolution.clear();
-      i = start_pos - 1;
-    }
-  }
-
-  std::cout << len << std::endl;
-
-  return 0;
+  std::cout << len << '\n';
 }

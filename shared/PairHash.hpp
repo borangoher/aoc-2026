@@ -1,4 +1,5 @@
 #pragma once
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
@@ -20,10 +21,9 @@ struct IntPairHash {
   }
 };
 
-struct CharPairHash {
-  std::size_t operator()(const std::pair<char, char> &p) const noexcept {
-    return split_mix_64(
-        (std::uint64_t{static_cast<unsigned char>(p.first)} << 8) |
-        static_cast<unsigned char>(p.second));
+struct SizePairHash {
+  std::size_t
+  operator()(const std::pair<std::size_t, std::size_t> &p) const noexcept {
+    return split_mix_64(std::rotl(std::uint64_t{p.first}, 32) ^ p.second);
   }
 };
