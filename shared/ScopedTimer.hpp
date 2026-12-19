@@ -3,16 +3,21 @@
 #include <chrono>
 #include <iostream>
 
-struct ScopedTimer {
-  std::chrono::steady_clock::time_point start;
-
-  explicit ScopedTimer() : start(std::chrono::steady_clock::now()) {}
+class ScopedTimer {
+public:
+  [[nodiscard]] ScopedTimer() = default;
+  ScopedTimer(const ScopedTimer &) = delete;
+  ScopedTimer &operator=(const ScopedTimer &) = delete;
 
   ~ScopedTimer() {
-    auto end = std::chrono::steady_clock::now();
-    auto duration =
-        std::chrono::duration_cast<std::chrono::microseconds>(end - start)
-            .count();
-    std::cout << "time elapsed: " << duration << " us\n";
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    std::cout << "time elapsed: "
+              << std::chrono::duration_cast<std::chrono::microseconds>(elapsed)
+                     .count()
+              << " us\n";
   }
+
+private:
+  const std::chrono::steady_clock::time_point start =
+      std::chrono::steady_clock::now();
 };
