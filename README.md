@@ -9,7 +9,7 @@ Still, I keep track of the run times of my final solutions below for reference.
 
 ## Results
 
-All figures are in microseconds and benchmarked at -O2.
+All figures are in microseconds and benchmarked at -O2 on an MBP M2 Pro.
 
 | Day | Part 1 Time |    Part 2 Time |
 | :-- | ----------: | -------------: |
