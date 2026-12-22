@@ -1,18 +1,33 @@
 #include "../shared/Constants.hpp"
 #include "../shared/ScopedTimer.hpp"
 #include <cmath>
+#include <cstddef>
 #include <fstream>
+#include <iostream>
 #include <string>
 
-char char_at_idx(const std::string &seed, long idx) {
-  while (idx > seed.size()) {
-    long step_size = std::ceil(std::sqrt(2 * (idx - seed.size()) + 0.25) - 0.5);
-    long step_triangle = ((step_size * (step_size + 1)) / 2) + seed.size();
-    long step_end_index = step_size + step_triangle;
-    idx = step_end_index - idx;
-  }
+std::size_t triangle(std::size_t n) { return n * (n + 1) / 2; }
 
-  return seed[idx - 1];
+char char_at(const std::string &seed, std::size_t position) {
+  while (position > seed.size()) {
+    const std::size_t offset = position - seed.size();
+    auto step =
+        static_cast<std::size_t>(std::sqrt(2.0 * static_cast<double>(offset)));
+    while (triangle(step) < offset) {
+      step++;
+    }
+    while (triangle(step - 1) >= offset) {
+      step--;
+    }
+    position = seed.size() + triangle(step) + step - position;
+  }
+  return seed[position - 1];
+}
+
+std::string read_field(std::istream &stream) {
+  std::string line;
+  std::getline(stream, line);
+  return line.substr(line.find(':') + 2);
 }
 
 int main() {
@@ -20,32 +35,19 @@ int main() {
 
   std::ifstream file_stream(Constants::input_file_name);
   if (!file_stream.is_open()) {
-    std::cerr << Constants::file_open_error << std::endl;
+    std::cerr << Constants::file_open_error << '\n';
     return 1;
   }
 
-  std::string line;
-  std::getline(file_stream, line);
-  int delim_idx = line.find(':');
-  std::string seed = line.substr(delim_idx + 2);
+  const std::string seed = read_field(file_stream);
+  const std::size_t password_start = std::stoul(read_field(file_stream));
+  const std::size_t password_length = std::stoul(read_field(file_stream));
 
-  std::getline(file_stream, line);
-  delim_idx = line.find(':');
-  int pass_start = std::stoi(line.substr(delim_idx + 2));
+  const std::size_t shifted_start = 100'000'000'000'000 + password_start;
 
-  std::getline(file_stream, line);
-  delim_idx = line.find(':');
-  int pass_len = std::stoi(line.substr(delim_idx + 2));
-
-  file_stream.close();
-
-  long pass_start_mod = 1e14 + pass_start;
-
-  for (int i = 0; i < pass_len; i++) {
-    std::cout << char_at_idx(seed, pass_start_mod + i);
+  for (std::size_t i = 0; i < password_length; i++) {
+    std::cout << char_at(seed, shifted_start + i);
   }
 
-  std::cout << std::endl;
-
-  return 0;
+  std::cout << '\n';
 }
