@@ -1,168 +1,123 @@
 #include "../shared/Constants.hpp"
-#include "../shared/Printer.hpp"
 #include "../shared/ScopedTimer.hpp"
+#include <algorithm>
+#include <array>
+#include <cstddef>
 #include <fstream>
+#include <iostream>
 #include <queue>
 #include <string>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
-void parse_input_char(int r, int c, char input,
-                      std::vector<std::vector<char>> &h_edges,
-                      std::vector<std::vector<char>> &v_edges) {
-  int vr = r + 1;
-  int hc = c + 1;
-  if (input == '#') {
-    h_edges[r][hc - 1] = 'B';
-    h_edges[r][hc] = 'B';
-    v_edges[vr - 1][c] = 'B';
-    v_edges[vr][c] = 'B';
-  } else if (input == 'F') {
-    h_edges[r][hc - 1] = 'B';
-    h_edges[r][hc] = 'C';
-    v_edges[vr - 1][c] = 'B';
-    v_edges[vr][c] = 'C';
-  } else if (input == '7') {
-    h_edges[r][hc - 1] = 'C';
-    h_edges[r][hc] = 'B';
-    v_edges[vr - 1][c] = 'B';
-    v_edges[vr][c] = 'C';
-  } else if (input == 'L') {
-    h_edges[r][hc - 1] = 'B';
-    h_edges[r][hc] = 'C';
-    v_edges[vr - 1][c] = 'C';
-    v_edges[vr][c] = 'B';
-  } else if (input == 'J') {
-    h_edges[r][hc - 1] = 'C';
-    h_edges[r][hc] = 'B';
-    v_edges[vr - 1][c] = 'C';
-    v_edges[vr][c] = 'B';
-  } else if (input == '|') {
-    h_edges[r][hc - 1] = 'B';
-    h_edges[r][hc] = 'B';
-    v_edges[vr - 1][c] = 'C';
-    v_edges[vr][c] = 'C';
-  } else if (input == '-') {
-    h_edges[r][hc - 1] = 'C';
-    h_edges[r][hc] = 'C';
-    v_edges[vr - 1][c] = 'B';
-    v_edges[vr][c] = 'B';
+enum class Edge : char { Unknown, Blocked, Connected };
+
+struct Shape {
+  char symbol;
+  std::array<Edge, 4> edges; // left, right, up, down
+  std::size_t weight;
+};
+
+constexpr Edge B = Edge::Blocked;
+constexpr Edge C = Edge::Connected;
+constexpr std::array<Shape, 7> shapes = {{
+    {'#', {B, B, B, B}, 0},
+    {'|', {B, B, C, C}, 2},
+    {'-', {C, C, B, B}, 3},
+    {'F', {B, C, B, C}, 5},
+    {'7', {C, B, B, C}, 7},
+    {'L', {B, C, C, B}, 11},
+    {'J', {C, B, C, B}, 13},
+}};
+
+struct Board {
+  std::size_t size = 0;
+  std::vector<std::vector<Edge>> horizontal;
+  std::vector<std::vector<Edge>> vertical;
+
+  std::array<Edge *, 4> edges_of(std::size_t row, std::size_t col) {
+    return {&horizontal[row][col], &horizontal[row][col + 1],
+            &vertical[row][col], &vertical[row + 1][col]};
   }
-}
 
-void parse_output_char(int r, int c,
-                       std::vector<std::vector<char>> &output_matrix,
-                       const std::vector<std::vector<char>> &h_edges,
-                       const std::vector<std::vector<char>> &v_edges) {
-  int vr = r + 1;
-  int hc = c + 1;
-  std::string code = "";
-  code.push_back(h_edges[r][hc - 1]);
-  code.push_back(h_edges[r][hc]);
-  code.push_back(v_edges[vr - 1][c]);
-  code.push_back(v_edges[vr][c]);
-
-  if (code == "BBBB") {
-    output_matrix[r][c] = '#';
-  } else if (code == "BCBC") {
-    output_matrix[r][c] = 'F';
-  } else if (code == "CBBC") {
-    output_matrix[r][c] = '7';
-  } else if (code == "BCCB") {
-    output_matrix[r][c] = 'L';
-  } else if (code == "CBCB") {
-    output_matrix[r][c] = 'J';
-  } else if (code == "BBCC") {
-    output_matrix[r][c] = '|';
-  } else if (code == "CCBB") {
-    output_matrix[r][c] = '-';
+  std::array<Edge, 4> edge_states(std::size_t row, std::size_t col) const {
+    return {horizontal[row][col], horizontal[row][col + 1], vertical[row][col],
+            vertical[row + 1][col]};
   }
-}
+};
 
-std::pair<int, int> count_edges(int r, int c,
-                                const std::vector<std::vector<char>> &h_edges,
-                                const std::vector<std::vector<char>> &v_edges) {
-  int vr = r + 1;
-  int hc = c + 1;
-  char left = h_edges[r][hc - 1];
-  char right = h_edges[r][hc];
-  char up = v_edges[vr - 1][c];
-  char down = v_edges[vr][c];
-  std::vector<char> edges = {left, right, up, down};
+struct EdgeCounts {
+  std::size_t connected = 0;
+  std::size_t blocked = 0;
+};
 
-  int count_blocked = 0;
-  int count_connected = 0;
-  for (const auto &edge : edges) {
-    if (edge == 'B') {
-      count_blocked++;
-    } else if (edge == 'C') {
-      count_connected++;
+using Cell = std::pair<std::size_t, std::size_t>;
+
+Board read_board(const std::vector<std::string> &lines) {
+  Board board;
+  board.size = lines.size();
+  board.horizontal.assign(board.size,
+                          std::vector<Edge>(board.size + 1, Edge::Unknown));
+  board.vertical.assign(board.size + 1,
+                        std::vector<Edge>(board.size, Edge::Unknown));
+  for (std::size_t i = 0; i < board.size; i++) {
+    board.horizontal[i][0] = B;
+    board.horizontal[i][board.size] = B;
+    board.vertical[0][i] = B;
+    board.vertical[board.size][i] = B;
+  }
+
+  for (std::size_t row = 0; row < board.size; row++) {
+    for (std::size_t col = 0; col < board.size; col++) {
+      const auto shape =
+          std::ranges::find(shapes, lines[row][col], &Shape::symbol);
+      if (shape == shapes.end()) {
+        continue;
+      }
+      const auto edges = board.edges_of(row, col);
+      for (std::size_t i = 0; i < edges.size(); i++) {
+        *edges[i] = shape->edges[i];
+      }
     }
   }
-
-  return {count_connected, count_blocked};
+  return board;
 }
 
-void set_edges(int r, int c, std::vector<std::vector<char>> &h_edges,
-               std::vector<std::vector<char>> &v_edges,
-               std::vector<std::vector<std::pair<int, int>>> &edge_counts,
-               bool is_connection) {
-  int vr = r + 1;
-  int hc = c + 1;
-  if (h_edges[r][hc - 1] == 'U') {
-    h_edges[r][hc - 1] = is_connection ? 'C' : 'B';
-    is_connection ? edge_counts[r][c - 1].first++
-                  : edge_counts[r][c - 1].second++;
-    is_connection ? edge_counts[r][c].first++ : edge_counts[r][c].second++;
+EdgeCounts count_edges(const Board &board, std::size_t row, std::size_t col) {
+  EdgeCounts counts;
+  for (const Edge edge : board.edge_states(row, col)) {
+    if (edge == C) {
+      counts.connected++;
+    } else if (edge == B) {
+      counts.blocked++;
+    }
   }
-  if (h_edges[r][hc] == 'U') {
-    h_edges[r][hc] = is_connection ? 'C' : 'B';
-    is_connection ? edge_counts[r][c + 1].first++
-                  : edge_counts[r][c + 1].second++;
-    is_connection ? edge_counts[r][c].first++ : edge_counts[r][c].second++;
-  }
-  if (v_edges[vr - 1][c] == 'U') {
-    v_edges[vr - 1][c] = is_connection ? 'C' : 'B';
-    is_connection ? edge_counts[r - 1][c].first++
-                  : edge_counts[r - 1][c].second++;
-    is_connection ? edge_counts[r][c].first++ : edge_counts[r][c].second++;
-  }
-  if (v_edges[vr][c] == 'U') {
-    v_edges[vr][c] = is_connection ? 'C' : 'B';
-    is_connection ? edge_counts[r + 1][c].first++
-                  : edge_counts[r + 1][c].second++;
-    is_connection ? edge_counts[r][c].first++ : edge_counts[r][c].second++;
-  }
+  return counts;
 }
 
-void check_counts(
-    int r, int c, int size,
-    const std::vector<std::vector<std::pair<int, int>>> &edge_counts,
-    std::queue<std::pair<int, int>> &eval_queue) {
-  if ((edge_counts[r][c].first == 2) != (edge_counts[r][c].second == 2)) {
-    eval_queue.push({r, c});
-  }
+std::array<Cell, 4> neighbors_of(std::size_t row, std::size_t col) {
+  return {{{row, col - 1}, {row, col + 1}, {row - 1, col}, {row + 1, col}}};
 }
 
-void add_neighbors(int r, int c, int size,
-                   std::queue<std::pair<int, int>> &neighbors,
-                   std::vector<std::vector<bool>> &neighbor_added) {
-  if (r != 0 and !neighbor_added[r - 1][c]) {
-    neighbors.push({r - 1, c});
-    neighbor_added[r - 1][c] = true;
-  }
-  if (r != size - 1 and !neighbor_added[r + 1][c]) {
-    neighbors.push({r + 1, c});
-    neighbor_added[r + 1][c] = true;
-  }
-  if (c != 0 and !neighbor_added[r][c - 1]) {
-    neighbors.push({r, c - 1});
-    neighbor_added[r][c - 1] = true;
-  }
-  if (c != size - 1 and !neighbor_added[r][c + 1]) {
-    neighbors.push({r, c + 1});
-    neighbor_added[r][c + 1] = true;
+void propagate(Board &board, std::queue<Cell> &cells) {
+  while (!cells.empty()) {
+    const auto [row, col] = cells.front();
+    cells.pop();
+
+    const EdgeCounts counts = count_edges(board, row, col);
+    if (counts.connected != 2 && counts.blocked != 2) {
+      continue;
+    }
+
+    const Edge fill = counts.connected == 2 ? B : C;
+    const auto edges = board.edges_of(row, col);
+    const auto neighbors = neighbors_of(row, col);
+    for (std::size_t i = 0; i < edges.size(); i++) {
+      if (*edges[i] == Edge::Unknown) {
+        *edges[i] = fill;
+        cells.push(neighbors[i]);
+      }
+    }
   }
 }
 
@@ -171,97 +126,37 @@ int main() {
 
   std::ifstream file_stream(Constants::input_file_name);
   if (!file_stream.is_open()) {
-    std::cerr << Constants::file_open_error << std::endl;
+    std::cerr << Constants::file_open_error << '\n';
     return 1;
   }
 
+  std::vector<std::string> lines;
   std::string line;
-  std::vector<std::vector<char>> input_matrix;
   while (std::getline(file_stream, line)) {
-    std::vector<char> row(line.begin(), line.end());
-    input_matrix.push_back(row);
+    lines.push_back(line);
   }
 
-  int size = input_matrix.size();
-  std::vector<std::vector<char>> h_edges(size,
-                                         std::vector<char>(size + 1, 'U'));
-  std::vector<std::vector<char>> v_edges(size + 1,
-                                         std::vector<char>(size, 'U'));
-  for (int i = 0; i < size; i++) {
-    h_edges[i][0] = 'B';
-    h_edges[i][size] = 'B';
-    v_edges[0][i] = 'B';
-    v_edges[size][i] = 'B';
-  }
+  Board board = read_board(lines);
+  const std::size_t size = board.size;
 
-  for (int r = 0; r < size; r++) {
-    for (int c = 0; c < size; c++) {
-      parse_input_char(r, c, input_matrix[r][c], h_edges, v_edges);
+  std::queue<Cell> cells;
+  for (std::size_t row = 0; row < size; row++) {
+    for (std::size_t col = 0; col < size; col++) {
+      cells.push({row, col});
     }
   }
+  propagate(board, cells);
 
-  std::vector<std::vector<std::pair<int, int>>> edge_counts(
-      size, std::vector<std::pair<int, int>>(size, {0, 0}));
-  std::queue<std::pair<int, int>> eval_queue;
-  std::queue<std::pair<int, int>> neighbors;
-  std::vector<std::vector<bool>> neighbor_added(size,
-                                                std::vector<bool>(size, false));
-  for (int r = 0; r < size; r++) {
-    for (int c = 0; c < size; c++) {
-      edge_counts[r][c] = count_edges(r, c, h_edges, v_edges);
-      check_counts(r, c, size, edge_counts, eval_queue);
-    }
-  }
-
-  while (!eval_queue.empty()) {
-    int steps = eval_queue.size();
-    for (int i = 0; i < steps; i++) {
-      auto [r, c] = eval_queue.front();
-      eval_queue.pop();
-
-      if (edge_counts[r][c].first == 2) {
-        if (edge_counts[r][c].second != 2) {
-          set_edges(r, c, h_edges, v_edges, edge_counts, false);
-        }
-      } else {
-        set_edges(r, c, h_edges, v_edges, edge_counts, true);
+  std::size_t total_time = 0;
+  for (std::size_t row = 0; row < size; row++) {
+    for (std::size_t col = 0; col < size; col++) {
+      const auto shape =
+          std::ranges::find(shapes, board.edge_states(row, col), &Shape::edges);
+      if (shape != shapes.end()) {
+        total_time += (1 + row + col * 1000) * shape->weight;
       }
-
-      add_neighbors(r, c, size, neighbors, neighbor_added);
-    }
-    neighbor_added.assign(size, std::vector<bool>(size, false));
-
-    while (!neighbors.empty()) {
-      auto [r, c] = neighbors.front();
-      neighbors.pop();
-      check_counts(r, c, size, edge_counts, eval_queue);
     }
   }
 
-  std::vector<std::vector<char>> output_matrix(size,
-                                               std::vector<char>(size, '.'));
-  for (int r = 0; r < size; r++) {
-    for (int c = 0; c < size; c++) {
-      parse_output_char(r, c, output_matrix, h_edges, v_edges);
-    }
-  }
-  Printer::print_matrix(output_matrix);
-
-  std::unordered_map<char, int> print_time_map = {
-      {'#', 0}, {'.', 0}, {'|', 2},  {'-', 3},
-      {'F', 5}, {'7', 7}, {'L', 11}, {'J', 13},
-  };
-
-  long total_time = 0;
-  for (int r = 0; r < size; r++) {
-    for (int c = 0; c < size; c++) {
-      int pos_mult = 1 + r + c * 1000;
-      int char_time = print_time_map[output_matrix[r][c]];
-      total_time += pos_mult * char_time;
-    }
-  }
-
-  std::cout << total_time << std::endl;
-
-  return 0;
+  std::cout << total_time << '\n';
 }

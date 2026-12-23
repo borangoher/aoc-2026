@@ -1,77 +1,60 @@
 #include "../shared/Constants.hpp"
-#include "../shared/Printer.hpp"
 #include "../shared/ScopedTimer.hpp"
+#include <array>
+#include <cstddef>
 #include <fstream>
+#include <iostream>
+#include <limits>
+#include <numeric>
+#include <queue>
 #include <string>
+#include <utility>
 #include <vector>
 
-std::vector<std::pair<int, int>>
-get_start_indices(const std::vector<std::vector<char>> &region) {
-  int r_size = region.size();
-  int c_size = region[0].size();
-  std::vector<std::pair<int, int>> result;
+using Region = std::vector<std::string>;
+using Cell = std::pair<std::size_t, std::size_t>;
 
-  for (int r = 0; r < r_size; r++) {
-    for (int c = 0; c < c_size; c++) {
-      if (region[r][c] == '@') {
-        result.push_back({r, c});
+constexpr std::size_t unreached = std::numeric_limits<std::size_t>::max();
+
+std::size_t total_shelter_distance(const Region &region) {
+  const std::size_t rows = region.size();
+  const std::size_t cols = region[0].size();
+  std::vector<std::vector<std::size_t>> distance(
+      rows, std::vector<std::size_t>(cols, unreached));
+
+  std::queue<Cell> cells;
+  for (std::size_t row = 0; row < rows; row++) {
+    for (std::size_t col = 0; col < cols; col++) {
+      if (region[row][col] == 'S') {
+        distance[row][col] = 0;
+        cells.push({row, col});
       }
     }
   }
 
-  return result;
-}
-
-void add_neighbors(int r, int c, int r_size, int c_size,
-                   std::vector<std::vector<bool>> &visited,
-                   std::queue<std::pair<int, int>> &search_queue,
-                   const std::vector<std::vector<char>> &region) {
-  if (r != 0 and !visited[r - 1][c] and region[r - 1][c] != '#') {
-    search_queue.push({r - 1, c});
-    visited[r - 1][c] = true;
-  }
-  if (r != r_size - 1 and !visited[r + 1][c] and region[r + 1][c] != '#') {
-    search_queue.push({r + 1, c});
-    visited[r + 1][c] = true;
-  }
-  if (c != 0 and !visited[r][c - 1] and region[r][c - 1] != '#') {
-    search_queue.push({r, c - 1});
-    visited[r][c - 1] = true;
-  }
-  if (c != c_size - 1 and !visited[r][c + 1] and region[r][c + 1] != '#') {
-    search_queue.push({r, c + 1});
-    visited[r][c + 1] = true;
-  }
-}
-
-int bfs(const std::vector<std::vector<char>> &region, int start_r,
-        int start_c) {
-  int r_size = region.size();
-  int c_size = region[0].size();
-
-  std::queue<std::pair<int, int>> search_queue;
-  search_queue.push({start_r, start_c});
-
-  std::vector<std::vector<bool>> visited(r_size,
-                                         std::vector<bool>(c_size, false));
-
-  int step = 0;
-  while (!search_queue.empty()) {
-    int step_size = search_queue.size();
-
-    for (int i = 0; i < step_size; i++) {
-      auto [r, c] = search_queue.front();
-      if (region[r][c] == 'S') {
-        return step;
+  while (!cells.empty()) {
+    const auto [row, col] = cells.front();
+    cells.pop();
+    const std::array<Cell, 4> neighbors = {
+        {{row - 1, col}, {row + 1, col}, {row, col - 1}, {row, col + 1}}};
+    for (const auto &[next_row, next_col] : neighbors) {
+      if (region[next_row][next_col] != '#' &&
+          distance[next_row][next_col] == unreached) {
+        distance[next_row][next_col] = distance[row][col] + 1;
+        cells.push({next_row, next_col});
       }
-      search_queue.pop();
-      add_neighbors(r, c, r_size, c_size, visited, search_queue, region);
     }
-
-    step++;
   }
 
-  return step;
+  std::size_t total = 0;
+  for (std::size_t row = 0; row < rows; row++) {
+    for (std::size_t col = 0; col < cols; col++) {
+      if (region[row][col] == '@') {
+        total += distance[row][col];
+      }
+    }
+  }
+  return total;
 }
 
 int main() {
@@ -79,40 +62,28 @@ int main() {
 
   std::ifstream file_stream(Constants::input_file_name);
   if (!file_stream.is_open()) {
-    std::cerr << Constants::file_open_error << std::endl;
+    std::cerr << Constants::file_open_error << '\n';
     return 1;
   }
 
+  std::vector<Region> regions;
+  Region region;
   std::string line;
-  std::vector<std::vector<std::vector<char>>> input_matrices;
-  std::vector<std::vector<char>> matrix;
   while (std::getline(file_stream, line)) {
     if (line.empty()) {
-      input_matrices.push_back(matrix);
-      matrix.clear();
+      regions.push_back(region);
+      region.clear();
     } else {
-      std::vector<char> row(line.begin(), line.end());
-      matrix.push_back(row);
+      region.push_back(line);
     }
   }
-  input_matrices.push_back(matrix);
+  regions.push_back(region);
 
-  long result = 1;
-  for (const auto &mat : input_matrices) {
-    int total_steps = 0;
-    // Printer::print_matrix(mat);
-    std::vector<std::pair<int, int>> start_indices = get_start_indices(mat);
-    for (const auto &[r, c] : start_indices) {
-      int steps = bfs(mat, r, c);
-      // std::cout << "Start Point: (" << r << ", " << c << "). "
-      //           << "Steps: " << steps << "." << std::endl;
-      total_steps += steps;
-    }
-    // std::cout << "Total Steps: " << total_steps << "." << std::endl;
-    result *= total_steps;
-  }
+  const std::size_t result =
+      std::accumulate(regions.begin(), regions.end(), std::size_t{1},
+                      [](std::size_t product, const Region &current_region) {
+                        return product * total_shelter_distance(current_region);
+                      });
 
-  std::cout << "Result: " << result << "." << std::endl;
-
-  return 0;
+  std::cout << result << '\n';
 }

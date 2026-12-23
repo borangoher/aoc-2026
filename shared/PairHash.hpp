@@ -13,14 +13,6 @@ constexpr std::size_t split_mix_64(std::uint64_t value) noexcept {
   return static_cast<std::size_t>(value);
 }
 
-struct IntPairHash {
-  std::size_t operator()(const std::pair<int, int> &p) const noexcept {
-    return split_mix_64(
-        (std::uint64_t{static_cast<std::uint32_t>(p.first)} << 32) |
-        static_cast<std::uint32_t>(p.second));
-  }
-};
-
 struct SizePairHash {
   std::size_t
   operator()(const std::pair<std::size_t, std::size_t> &p) const noexcept {

@@ -2,19 +2,70 @@
 #include "../shared/ScopedTimer.hpp"
 #include <algorithm>
 #include <fstream>
+#include <iostream>
+#include <limits>
+#include <numeric>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
 
+enum class Condition { Always, Greater, Less };
+
 struct Instruction {
-  int mult = 1;
-  long add = 0;
-  int check_mult = 0;
-  long check_num = 0;
+  bool negates_acc = false;
+  long constant = 0;
+  Condition condition = Condition::Always;
+  long threshold = 0;
+
+  bool applies_to(long acc) const {
+    switch (condition) {
+    case Condition::Always:
+      return true;
+    case Condition::Greater:
+      return acc > threshold;
+    case Condition::Less:
+      return acc < threshold;
+    }
+    return false;
+  }
+
+  long apply(long acc) const {
+    return negates_acc ? constant - acc : acc + constant;
+  }
 };
 
-using Range = std::pair<long, long>;
+Instruction parse_instruction(const std::string &line) {
+  std::istringstream line_stream(line);
+  std::vector<std::string> words;
+  std::string word;
+  while (line_stream >> word) {
+    words.push_back(word);
+  }
+
+  Instruction instruction;
+  instruction.negates_acc = words[2] != "acc";
+  instruction.constant =
+      std::stol(instruction.negates_acc ? words[2] : words[4]);
+  if (words.size() == 9) {
+    instruction.condition =
+        words[7] == ">" ? Condition::Greater : Condition::Less;
+    instruction.threshold = std::stol(words[8]);
+  }
+  return instruction;
+}
+
+constexpr long lowest = std::numeric_limits<long>::lowest();
+constexpr long highest = std::numeric_limits<long>::max();
+
+struct Range {
+  long low = 0;
+  long high = 0;
+
+  auto operator<=>(const Range &) const = default;
+};
+
 using RangeCollection = std::vector<Range>;
 
 RangeCollection merge_ranges(RangeCollection ranges) {
@@ -22,8 +73,8 @@ RangeCollection merge_ranges(RangeCollection ranges) {
   RangeCollection merged;
 
   for (const auto &range : ranges) {
-    if ((!merged.empty()) and (range.first <= merged.back().second + 1)) {
-      merged.back().second = std::max(merged.back().second, range.second);
+    if (!merged.empty() && range.low <= merged.back().high + 1) {
+      merged.back().high = std::max(merged.back().high, range.high);
     } else {
       merged.push_back(range);
     }
@@ -32,35 +83,60 @@ RangeCollection merge_ranges(RangeCollection ranges) {
   return merged;
 }
 
-RangeCollection backward_step(const RangeCollection &ranges,
-                              const Instruction &inst, long limit) {
-  long cond_low = -limit;
-  long cond_high = limit;
-  if (inst.check_mult == 1) {
-    cond_low = std::max(cond_low, inst.check_num + 1);
-  } else if (inst.check_mult == -1) {
-    cond_high = std::min(cond_high, inst.check_num - 1);
+std::optional<Range> intersect(const Range &a, const Range &b) {
+  const long low = std::max(a.low, b.low);
+  const long high = std::min(a.high, b.high);
+  if (low > high) {
+    return std::nullopt;
   }
+  return Range{low, high};
+}
+
+Range undo(const Instruction &instruction, const Range &range) {
+  if (instruction.negates_acc) {
+    return {instruction.constant - range.high,
+            instruction.constant - range.low};
+  }
+  return {range.low - instruction.constant, range.high - instruction.constant};
+}
+
+Range applied_range(const Instruction &instruction) {
+  switch (instruction.condition) {
+  case Condition::Always:
+    return {lowest, highest};
+  case Condition::Greater:
+    return {instruction.threshold + 1, highest};
+  case Condition::Less:
+    return {lowest, instruction.threshold - 1};
+  }
+  return {lowest, highest};
+}
+
+std::optional<Range> skipped_range(const Instruction &instruction) {
+  switch (instruction.condition) {
+  case Condition::Always:
+    return std::nullopt;
+  case Condition::Greater:
+    return Range{lowest, instruction.threshold};
+  case Condition::Less:
+    return Range{instruction.threshold, highest};
+  }
+  return std::nullopt;
+}
+
+RangeCollection backward_step(const RangeCollection &ranges,
+                              const Instruction &instruction) {
+  const Range applied = applied_range(instruction);
+  const std::optional<Range> skipped = skipped_range(instruction);
 
   RangeCollection found;
-  for (const auto &[low, high] : ranges) {
-    long pre_low = (inst.mult == 1) ? (low - inst.add) : (inst.add - high);
-    long pre_high = (inst.mult == 1) ? (high - inst.add) : (inst.add - low);
-    long clip_low = std::max(pre_low, cond_low);
-    long clip_high = std::min(pre_high, cond_high);
-    if (clip_low <= clip_high) {
-      found.push_back({clip_low, clip_high});
+  for (const Range &range : ranges) {
+    if (const auto before = intersect(undo(instruction, range), applied)) {
+      found.push_back(*before);
     }
-
-    if (inst.check_mult == 1) {
-      long keep_high = std::min(high, inst.check_num);
-      if (low <= keep_high) {
-        found.push_back({low, keep_high});
-      }
-    } else if (inst.check_mult == -1) {
-      long keep_low = std::max(low, inst.check_num);
-      if (keep_low <= high) {
-        found.push_back({keep_low, high});
+    if (skipped) {
+      if (const auto unchanged = intersect(range, *skipped)) {
+        found.push_back(*unchanged);
       }
     }
   }
@@ -68,68 +144,33 @@ RangeCollection backward_step(const RangeCollection &ranges,
   return merge_ranges(std::move(found));
 }
 
-std::vector<Instruction> parse_input(std::ifstream &file_stream) {
-  std::string line;
-  std::string word;
-  std::vector<std::string> words;
-  std::vector<Instruction> instructions;
-  while (std::getline(file_stream, line)) {
-    std::stringstream ss(line);
-    while (std::getline(ss, word, ' ')) {
-      words.push_back(word);
-    }
-    Instruction current_inst;
-
-    if (words[2][0] == 'a') {
-      current_inst.mult = 1;
-      current_inst.add = std::stol(words[4]);
-    } else {
-      current_inst.mult = -1;
-      current_inst.add = std::stol(words[2]);
-    }
-
-    if (words.size() == 9) {
-      if (words[7][0] == '>') {
-        current_inst.check_mult = 1;
-      } else {
-        current_inst.check_mult = -1;
-      }
-      current_inst.check_num = std::stol(words[8]);
-    }
-
-    instructions.push_back(current_inst);
-    words.clear();
-  }
-
-  return instructions;
-}
-
 int main() {
   ScopedTimer timer;
-  constexpr long TARGET = 2026;
-  constexpr long LIMIT = 1e15;
+  constexpr long target_value = 2026;
 
   std::ifstream file_stream(Constants::input_file_name);
   if (!file_stream.is_open()) {
-    std::cerr << Constants::file_open_error << std::endl;
+    std::cerr << Constants::file_open_error << '\n';
     return 1;
   }
 
-  std::vector<Instruction> instructions = parse_input(file_stream);
+  std::vector<Instruction> instructions;
+  std::string line;
+  while (std::getline(file_stream, line)) {
+    instructions.push_back(parse_instruction(line));
+  }
 
-  RangeCollection ranges = {{TARGET, TARGET}};
+  RangeCollection ranges = {{target_value, target_value}};
   for (auto it = instructions.rbegin(); it != instructions.rend(); ++it) {
-    ranges = backward_step(ranges, *it, LIMIT);
+    ranges = backward_step(ranges, *it);
     if (ranges.empty()) {
       break;
     }
   }
 
-  long answer = 0;
-  for (const auto &[low, high] : ranges) {
-    answer += high - low + 1;
-  }
-  std::cout << answer << std::endl;
-
-  return 0;
+  const long answer = std::accumulate(
+      ranges.begin(), ranges.end(), 0L, [](long total, const Range &range) {
+        return total + range.high - range.low + 1;
+      });
+  std::cout << answer << '\n';
 }

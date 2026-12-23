@@ -1,66 +1,103 @@
 #include "../shared/Constants.hpp"
-#include "../shared/Printer.hpp"
+#include "../shared/PairHash.hpp"
 #include "../shared/ScopedTimer.hpp"
-#include <climits>
+#include <algorithm>
+#include <array>
+#include <bit>
 #include <cstddef>
+#include <cstdint>
 #include <fstream>
-#include <functional>
 #include <iostream>
+#include <limits>
+#include <numeric>
 #include <queue>
-#include <span>
 #include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
-struct VectorHash {
-  size_t operator()(std::span<const size_t> s) const noexcept {
-    size_t seed = s.size();
-    for (size_t val : s) {
-      seed ^= std::hash<size_t>{}(val) + 0x9e3779b9 + (seed << 6) + (seed >> 2);
-    }
-    return seed;
+using Region = std::vector<std::string>;
+using Cell = std::pair<std::size_t, std::size_t>;
+using Positions = std::vector<Cell>;
+using DistanceGrid = std::vector<std::vector<std::size_t>>;
+
+struct Piece {
+  std::vector<std::array<std::uint32_t, 4>> moves;
+  std::vector<std::size_t> distance;
+  std::uint32_t start = 0;
+  std::uint32_t goal = 0;
+  unsigned bits = 0;
+  unsigned shift = 0;
+  std::uint64_t mask = 0;
+};
+
+struct StateHash {
+  std::size_t operator()(std::uint64_t state) const noexcept {
+    return split_mix_64(state);
   }
 };
 
-using SparseNDMap = std::unordered_map<std::vector<size_t>, int, VectorHash>;
+using DistanceMap = std::unordered_map<std::uint64_t, std::size_t, StateHash>;
 
-using IndexCollection = std::vector<std::pair<int, int>>;
-using ScoredIndexCollection = std::pair<int, IndexCollection>;
+struct SearchState {
+  std::size_t estimate;
+  std::size_t distance;
+  std::uint64_t state;
+};
 
-struct {
-  bool operator()(const ScoredIndexCollection &l,
-                  const ScoredIndexCollection &r) const {
-    return l.first > r.first;
+struct EstimateGreater {
+  bool operator()(const SearchState &lhs, const SearchState &rhs) const {
+    return lhs.estimate > rhs.estimate;
   }
-} scoreGreater;
+};
 
-using IndexHeap = std::priority_queue<ScoredIndexCollection,
-                                      std::vector<ScoredIndexCollection>,
-                                      decltype(scoreGreater)>;
+using SearchHeap =
+    std::priority_queue<SearchState, std::vector<SearchState>, EstimateGreater>;
 
-std::vector<size_t> flatten(const IndexCollection &pairs) {
-  std::vector<size_t> result;
-  result.reserve(pairs.size() * 2);
+constexpr std::size_t unreached = std::numeric_limits<std::size_t>::max();
+constexpr std::uint32_t unnumbered = std::numeric_limits<std::uint32_t>::max();
 
-  for (const auto &[first, second] : pairs) {
-    result.push_back(first);
-    result.push_back(second);
-  }
-
-  return result;
+std::array<Cell, 4> neighbors_of(const Cell &cell) {
+  const auto [row, col] = cell;
+  return {{{row - 1, col}, {row + 1, col}, {row, col - 1}, {row, col + 1}}};
 }
 
-IndexCollection get_indices(const std::vector<std::vector<char>> &region,
-                            char target) {
-  int r_size = region.size();
-  int c_size = region[0].size();
-  IndexCollection result;
+DistanceGrid shelter_distances(const Region &region) {
+  DistanceGrid distance(region.size(),
+                        std::vector<std::size_t>(region[0].size(), unreached));
 
-  for (int r = 0; r < r_size; r++) {
-    for (int c = 0; c < c_size; c++) {
-      if (region[r][c] == target) {
-        result.push_back({r, c});
+  std::queue<Cell> cells;
+  for (std::size_t row = 0; row < region.size(); row++) {
+    for (std::size_t col = 0; col < region[row].size(); col++) {
+      if (region[row][col] == 'S') {
+        distance[row][col] = 0;
+        cells.push({row, col});
+      }
+    }
+  }
+
+  while (!cells.empty()) {
+    const auto [row, col] = cells.front();
+    cells.pop();
+    for (const auto &[next_row, next_col] : neighbors_of({row, col})) {
+      if (region[next_row][next_col] != '#' &&
+          distance[next_row][next_col] == unreached) {
+        distance[next_row][next_col] = distance[row][col] + 1;
+        cells.push({next_row, next_col});
+      }
+    }
+  }
+
+  return distance;
+}
+
+Positions get_positions(const Region &region, char target) {
+  Positions result;
+
+  for (std::size_t row = 0; row < region.size(); row++) {
+    for (std::size_t col = 0; col < region[row].size(); col++) {
+      if (region[row][col] == target) {
+        result.push_back({row, col});
       }
     }
   }
@@ -68,96 +105,126 @@ IndexCollection get_indices(const std::vector<std::vector<char>> &region,
   return result;
 }
 
-int get_norm1_dist(const IndexCollection &indices,
-                   const IndexCollection &goals) {
-  int max_dist = 0;
-
-  for (int i = 0; i < indices.size(); i++) {
-    auto [r, c] = indices[i];
-    auto [gr, gc] = goals[i];
-
-    int dr = std::abs(r - gr);
-    int dc = std::abs(c - gc);
-
-    max_dist = std::max(max_dist, dr + dc);
-  }
-
-  return max_dist;
-}
-
-void check_direction(const IndexCollection &indices,
-                     const IndexCollection &end_indices,
-                     std::pair<int, int> direction, SparseNDMap &score_map,
-                     IndexHeap &score_heap,
-                     const std::vector<std::vector<char>> &region) {
-  IndexCollection new_indices;
-
-  for (int i = 0; i < indices.size(); i++) {
-    const auto [r, c] = indices[i];
-    int mr = r + direction.first;
-    int mc = c + direction.second;
-    bool can_move = region[mr][mc] != '#';
-    if (can_move) {
-      new_indices.push_back({mr, mc});
-    } else {
-      new_indices.push_back({r, c});
+Piece build_piece(const Region &region, const Cell &start, const Cell &goal,
+                  const DistanceGrid &shelter_distance) {
+  std::vector<std::vector<std::uint32_t>> local_index(
+      region.size(), std::vector<std::uint32_t>(region[0].size(), unnumbered));
+  std::vector<Cell> cells = {start};
+  local_index[start.first][start.second] = 0;
+  for (std::size_t i = 0; i < cells.size(); i++) {
+    for (const auto &[row, col] : neighbors_of(cells[i])) {
+      if (region[row][col] != '#' && local_index[row][col] == unnumbered) {
+        local_index[row][col] = static_cast<std::uint32_t>(cells.size());
+        cells.push_back({row, col});
+      }
     }
   }
 
-  int new_score = score_map[flatten(indices)] + 1;
-  std::vector<size_t> flat = flatten(new_indices);
-  int map_val = score_map.contains(flat) ? score_map[flat] : INT_MAX;
-  if (new_score < map_val) {
-    score_map[flat] = new_score;
-    score_heap.push(
-        {new_score + get_norm1_dist(new_indices, end_indices), new_indices});
+  Piece piece;
+  piece.moves.resize(cells.size());
+  piece.distance.resize(cells.size());
+  for (std::size_t i = 0; i < cells.size(); i++) {
+    const auto [row, col] = cells[i];
+    piece.distance[i] = shelter_distance[row][col];
+    const auto neighbors = neighbors_of(cells[i]);
+    for (std::size_t direction = 0; direction < neighbors.size(); direction++) {
+      const auto [next_row, next_col] = neighbors[direction];
+      piece.moves[i][direction] = region[next_row][next_col] == '#'
+                                      ? static_cast<std::uint32_t>(i)
+                                      : local_index[next_row][next_col];
+    }
   }
+
+  piece.start = 0;
+  piece.goal = local_index[goal.first][goal.second];
+  piece.bits = static_cast<unsigned>(std::bit_width(cells.size() - 1));
+  piece.mask = (std::uint64_t{1} << piece.bits) - 1;
+  return piece;
 }
 
-void add_neighbors(const IndexCollection &indices,
-                   const IndexCollection &end_indices, SparseNDMap &score_map,
-                   IndexHeap &score_heap,
-                   const std::vector<std::vector<char>> &region) {
+std::vector<Piece> build_pieces(const Region &region) {
+  const Positions starts = get_positions(region, '@');
+  const Positions goals = get_positions(region, 'S');
+  const DistanceGrid shelter_distance = shelter_distances(region);
 
-  check_direction(indices, end_indices, {-1, 0}, score_map, score_heap, region);
-  check_direction(indices, end_indices, {+1, 0}, score_map, score_heap, region);
-  check_direction(indices, end_indices, {0, -1}, score_map, score_heap, region);
-  check_direction(indices, end_indices, {0, +1}, score_map, score_heap, region);
+  std::vector<Piece> pieces;
+  unsigned shift = 0;
+  for (std::size_t i = 0; i < starts.size(); i++) {
+    Piece piece = build_piece(region, starts[i], goals[i], shelter_distance);
+    piece.shift = shift;
+    shift += piece.bits;
+    pieces.push_back(std::move(piece));
+  }
+
+  return pieces;
 }
 
-int a_star_multi(const std::vector<std::vector<char>> &region) {
-  IndexCollection start_indices = get_indices(region, '@');
-  IndexCollection end_indices = get_indices(region, 'S');
+unsigned state_bits(const std::vector<Piece> &pieces) {
+  return pieces.empty() ? 0 : pieces.back().shift + pieces.back().bits;
+}
 
-  SparseNDMap score_map;
-  IndexHeap score_heap;
+std::uint32_t cell_of(std::uint64_t state, const Piece &piece) {
+  return static_cast<std::uint32_t>((state >> piece.shift) & piece.mask);
+}
 
-  score_heap.push({get_norm1_dist(start_indices, end_indices), start_indices});
-  std::vector<size_t> flat = flatten(start_indices);
-  score_map.insert({flat, 0});
+std::uint64_t apply_move(std::uint64_t state, std::size_t direction,
+                         const std::vector<Piece> &pieces) {
+  std::uint64_t next = 0;
+  for (const Piece &piece : pieces) {
+    const std::uint32_t cell = cell_of(state, piece);
+    next |= std::uint64_t{piece.moves[cell][direction]} << piece.shift;
+  }
+  return next;
+}
 
-  while (!score_heap.empty()) {
-    auto [score, indices] = score_heap.top();
-    score_heap.pop();
-    if (score >
-        score_map[flatten(indices)] + get_norm1_dist(indices, end_indices)) {
+std::size_t heuristic(std::uint64_t state, const std::vector<Piece> &pieces) {
+  return std::accumulate(pieces.begin(), pieces.end(), std::size_t{0},
+                         [state](std::size_t largest, const Piece &piece) {
+                           return std::max(
+                               largest, piece.distance[cell_of(state, piece)]);
+                         });
+}
+
+std::size_t a_star_multi(const std::vector<Piece> &pieces) {
+  std::uint64_t start_state = 0;
+  std::uint64_t goal_state = 0;
+  for (const Piece &piece : pieces) {
+    start_state |= std::uint64_t{piece.start} << piece.shift;
+    goal_state |= std::uint64_t{piece.goal} << piece.shift;
+  }
+
+  DistanceMap best_distances;
+  SearchHeap search_heap;
+  best_distances.emplace(start_state, 0);
+  search_heap.push({heuristic(start_state, pieces), 0, start_state});
+
+  while (!search_heap.empty()) {
+    const SearchState current = search_heap.top();
+    search_heap.pop();
+    if (current.distance > best_distances.at(current.state)) {
       continue;
     }
 
-    bool all_sheltered = true;
-    for (int i = 0; i < indices.size(); i++) {
-      all_sheltered = all_sheltered and
-                      (indices[i].first == end_indices[i].first) and
-                      (indices[i].second == end_indices[i].second);
-    }
-    if (all_sheltered) {
-      return score_map[flatten(end_indices)];
+    if (current.state == goal_state) {
+      return current.distance;
     }
 
-    add_neighbors(indices, end_indices, score_map, score_heap, region);
+    const std::size_t next_distance = current.distance + 1;
+    for (std::size_t direction = 0; direction < 4; direction++) {
+      const std::uint64_t next_state =
+          apply_move(current.state, direction, pieces);
+      const auto [entry, inserted] =
+          best_distances.try_emplace(next_state, next_distance);
+      if (!inserted && entry->second <= next_distance) {
+        continue;
+      }
+      entry->second = next_distance;
+      search_heap.push({next_distance + heuristic(next_state, pieces),
+                        next_distance, next_state});
+    }
   }
 
-  return -1;
+  return unreached;
 }
 
 int main() {
@@ -165,33 +232,38 @@ int main() {
 
   std::ifstream file_stream(Constants::input_file_name);
   if (!file_stream.is_open()) {
-    std::cerr << Constants::file_open_error << std::endl;
+    std::cerr << Constants::file_open_error << '\n';
     return 1;
   }
 
+  std::vector<Region> regions;
+  Region region;
   std::string line;
-  std::vector<std::vector<std::vector<char>>> input_matrices;
-  std::vector<std::vector<char>> matrix;
   while (std::getline(file_stream, line)) {
     if (line.empty()) {
-      input_matrices.push_back(matrix);
-      matrix.clear();
+      regions.push_back(region);
+      region.clear();
     } else {
-      std::vector<char> row(line.begin(), line.end());
-      matrix.push_back(row);
+      region.push_back(line);
     }
   }
-  input_matrices.push_back(matrix);
+  regions.push_back(region);
 
-  long result = 1;
-  for (const auto &mat : input_matrices) {
-    Printer::print_matrix(mat);
-    int steps = a_star_multi(mat);
-    std::cout << "Steps: " << steps << "." << std::endl;
-    result *= steps;
+  std::vector<std::vector<Piece>> region_pieces;
+  for (const auto &current_region : regions) {
+    std::vector<Piece> pieces = build_pieces(current_region);
+    if (state_bits(pieces) > 64) {
+      std::cerr << "A region does not fit in a 64-bit state.\n";
+      return 1;
+    }
+    region_pieces.push_back(std::move(pieces));
   }
 
-  std::cout << "Result: " << result << "." << std::endl;
+  const std::size_t result = std::accumulate(
+      region_pieces.begin(), region_pieces.end(), std::size_t{1},
+      [](std::size_t product, const std::vector<Piece> &pieces) {
+        return product * a_star_multi(pieces);
+      });
 
-  return 0;
+  std::cout << result << '\n';
 }
